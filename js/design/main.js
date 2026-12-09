@@ -1,0 +1,137 @@
+// 310 Duncaster — interior design planner: 2D plan <-> 3D room view, schemes saved to the repo.
+import { createPlan } from './plan2d.js';
+import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme } from './store.js';
+import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal } from './ui.js';
+
+const $ = s => document.querySelector(s);
+document.addEventListener('gesturestart', e => e.preventDefault());
+
+const plan = await (await fetch('data/design/ground.json')).json();
+const svg = $('#plan');
+let view3d = null, view = '2d';
+
+// ─── starting scheme: ?scheme=slug, else the on-device draft, else the newest saved, else blank ───
+const want = new URLSearchParams(location.search).get('scheme');
+let start = null;
+if (want) try { start = await readScheme(want); } catch (e) { toast(e.message, 5000); }
+if (!start) start = restoreDraft();
+if (!start) try { const l = await listSchemes(); if (l[0]) start = await readScheme(l[0].slug); } catch (e) { /* none */ }
+state.scheme = start || blankScheme('Option A');
+
+// ─── 2D ───
+const actions = {
+  select: id => p2.select(id),
+  remove: id => { snapshot(); state.scheme.pieces = state.scheme.pieces.filter(q => q.id !== id); p2.select(null); commit('pieces'); },
+};
+const p2 = createPlan(svg, plan, {
+  onSelect: id => { inspector(plan, id, actions); hint(); },
+  onEdit: () => {},
+  onRoomTap: r => { if (p2.room?.id !== r.id) chooseRoom(r.id); },
+});
+
+// room picker
+const sel = $('#room-select');
+const ROOMS = plan.rooms.filter(r => !['stair', 'entry'].includes(r.id));
+sel.innerHTML = `<option value="">Whole floor</option>` + ROOMS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
+function chooseRoom(id) {
+  const r = plan.rooms.find(q => q.id === id) || null;
+  sel.value = r ? r.id : '';
+  p2.setRoom(r);
+  if (view === '3d') view3d.frame(r);
+  hint();
+}
+sel.onchange = () => chooseRoom(sel.value);
+
+function hint() {
+  const h = $('#hint');
+  if (view === '3d') { h.textContent = measuring ? 'Tap two points to measure' : 'Drag to orbit · pinch to zoom · two fingers to pan'; return; }
+  if (p2.selected) h.textContent = 'Drag to move · drag the round handle to rotate';
+  else h.textContent = state.scheme.pieces.length ? 'Tap a room to zoom · tap a piece to move it' : 'Tap a room, then + Add piece';
+}
+
+// ─── change handling ───
+let lastCount = state.scheme.pieces.length;
+onChange(kind => {
+  p2.redraw();
+  if (kind === 'pieces' && state.scheme.pieces.length > lastCount) p2.select(state.scheme.pieces.at(-1).id);
+  else if (p2.selected && !state.scheme.pieces.some(q => q.id === p2.selected)) p2.select(null);
+  else inspector(plan, p2.selected, actions);
+  lastCount = state.scheme.pieces.length;
+  if (view3d) { if (kind === 'finish' || kind === 'load' || kind === 'undo') view3d.rebuildHouse(); view3d.rebuildFurniture(); }
+  if (kind === 'load') { p2.select(null); chooseRoom(sel.value); }
+  meta(); hint();
+});
+function meta() {
+  $('#scheme-name').textContent = state.scheme.name + (state.dirty ? ' · unsaved' : '');
+  $('#save-btn').classList.toggle('dirty', state.dirty);
+  document.title = `${state.scheme.name} — 310 Duncaster Design`;
+}
+
+// ─── buttons ───
+$('#add-btn').onclick = () => pieceForm(null, () => {
+  const [x, y] = p2.centre();
+  return [Math.round(x * 4) / 4, Math.round(y * 4) / 4];
+});
+$('#finish-btn').onclick = () => finishesForm(plan, p2.room?.id || 'great', id => chooseRoom(id));
+$('#schemes-btn').onclick = () => schemesForm();
+$('#save-btn').onclick = () => doSave();
+$('#undo-btn').onclick = () => { if (!undo()) toast('Nothing to undo'); };
+$('#theme-btn').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t; try { localStorage.setItem('designTheme', t); } catch (e) { /* ignore */ } };
+
+// 2D <-> 3D
+let measuring = false;
+async function setView(v) {
+  view = v;
+  document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
+  $('#dock2d').hidden = v !== '2d'; $('#dock3d').hidden = v !== '3d';
+  svg.style.visibility = v === '2d' ? 'visible' : 'hidden';
+  $('#stage3d').hidden = v !== '3d';
+  if (v === '3d') {
+    $('#inspector').hidden = true;
+    if (!view3d) {
+      toast('Loading 3D…', 0);
+      const { createView3d } = await import('./view3d.js');
+      view3d = createView3d($('#stage3d'), plan);
+      view3d.hooks.onMeasure = m => ($('#hint').textContent = m);
+      $('#toast').hidden = true;
+    }
+    view3d.show(p2.room, view3d.mode);
+  } else {
+    view3d?.hide(); setMeasuring(false); inspector(plan, p2.selected, actions); p2.applyView();
+  }
+  hint();
+}
+document.querySelectorAll('#view-seg button').forEach(b => b.onclick = () => setView(b.dataset.view));
+document.querySelectorAll('#cam-seg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#cam-seg button').forEach(x => x.classList.toggle('on', x === b));
+  view3d.frame(p2.room, b.dataset.cam);
+});
+function setMeasuring(on) {
+  measuring = on; $('#measure-btn').classList.toggle('on', on); $('#measure-clear').hidden = !on;
+  view3d?.setMeasuring(on); if (!on) view3d?.clearMeasures(); hint();
+}
+$('#measure-btn').onclick = () => setMeasuring(!measuring);
+$('#measure-clear').onclick = () => view3d.clearMeasures();
+
+// keyboard (computer)
+addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, select')) return;
+  if (e.key === 'Escape') { closeModal(); p2.select(null); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); return; }
+  if (e.key === '3' && !e.metaKey) { setView(view === '3d' ? '2d' : '3d'); return; }
+  const p = state.scheme.pieces.find(q => q.id === p2.selected);
+  if (!p || view !== '2d') return;
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); actions.remove(p.id); return; }
+  if (e.key.toLowerCase() === 'r') { snapshot(); p.rot = (p.rot + (e.shiftKey ? -15 : 15) + 360) % 360; commit('move'); return; }
+  const step = e.shiftKey ? 1 : 1 / 12, mv = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
+  if (mv) { e.preventDefault(); snapshot(); p.x += mv[0]; p.y += mv[1]; commit('move'); }
+});
+addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+// go
+p2.redraw(); meta();
+const hashRoom = location.hash.slice(1);
+chooseRoom(plan.rooms.some(r => r.id === hashRoom) ? hashRoom : '');
+hint();

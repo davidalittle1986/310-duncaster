@@ -1,0 +1,173 @@
+// 3D room view (three.js).  Plan (x, y, z) ft -> three (x, z, −y); a piece's rot (clockwise on the plan) is −rot about +y.
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { shape3d, mat } from './catalog.js';
+import { roomAt, roomBounds, fmtFtIn } from './geom.js';
+import { roomFinish } from './finishes.js';
+import { state } from './store.js';
+
+const BUILTIN = { paint: '#efebe3', bluegrey: '#6f7f8c', oak: '#b88c5e', plaster: '#ebe5da', stone: '#f0eee9', steel: '#a8adb1',
+  tread: '#b88c5e', firebox: '#1e1c1a' };
+const EXTERIOR = '#e6e1d7';
+const CUT = 7.5;                                                // overview: walls cut at 7'-6" so you can see in
+
+export function createView3d(host, plan) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+  renderer.localClippingEnabled = true;
+  host.appendChild(renderer.domElement);
+  const labels = new CSS2DRenderer();
+  Object.assign(labels.domElement.style, { position: 'absolute', inset: '0', pointerEvents: 'none' });
+  host.appendChild(labels.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#e9e5de');
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x9c9282, 1.6));
+  const sun = new THREE.DirectionalLight(0xfff4e6, 1.3); sun.position.set(-30, 60, 40); scene.add(sun);
+  const fill = new THREE.DirectionalLight(0xe8eeff, 0.45); fill.position.set(40, 30, -30); scene.add(fill);
+
+  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
+  const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), CUT);
+  let mode = 'over', room = null;
+  let dirty = true, anim = null, running = false;
+
+  const house = new THREE.Group(), furn = new THREE.Group(), meas = new THREE.Group(), ceilings = new THREE.Group();
+  scene.add(house, furn, meas, ceilings);
+  const T = (x, y, z) => new THREE.Vector3(x, z, -y);
+  const geomBox = b => { const g = new THREE.BoxGeometry(b.x1 - b.x0, b.z1 - b.z0, b.y1 - b.y0);
+    g.translate((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, -(b.y0 + b.y1) / 2); return g; };
+  const wallMat = c => mat(c, { roughness: 0.92, clippingPlanes: [clip] });
+
+  // ground: grass outside, slab under the house
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#b9b8a4', { roughness: 1 }));
+  ground.rotation.x = -Math.PI / 2; ground.position.set(34, -0.02, -38); scene.add(ground);
+
+  function buildHouse() {
+    house.traverse(o => o.geometry?.dispose()); house.clear();
+    // floors, per room
+    for (const r of plan.rooms) {
+      const f = roomFinish(state.scheme, r.id);
+      for (const [x0, y0, x1, y1] of r.rects) {
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), mat(f.floorColor, { roughness: 0.7 }));
+        m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.002, -(y0 + y1) / 2); m.userData.floor = r.id; house.add(m);
+      }
+    }
+    // ceilings (eye level only), at each room's real height
+    ceilings.clear();
+    for (const r of plan.rooms) if (r.ceiling && !r.outdoor) for (const [x0, y0, x1, y1] of r.rects) {
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), mat('#f6f4ef', { roughness: 0.95 }));
+      m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, r.ceiling, -(y0 + y1) / 2); ceilings.add(m);
+    }
+    ceilings.visible = mode === 'eye';
+    // walls: each vertical face takes the paint of the room it faces
+    const faceColor = (x, y) => { const r = roomAt(plan, x, y); return r && !r.outdoor ? roomFinish(state.scheme, r.id).paintColor : EXTERIOR; };
+    const faces = b => { const my = (b.y0 + b.y1) / 2, mx = (b.x0 + b.x1) / 2, e = 0.3;
+      return [faceColor(b.x1 + e, my), faceColor(b.x0 - e, my), '#f4f1ec', '#f4f1ec', faceColor(mx, b.y0 - e), faceColor(mx, b.y1 + e)].map(wallMat); };
+    for (const w of [...plan.walls, ...plan.fireWall.filter(b => b.mat === 'wall')]) house.add(new THREE.Mesh(geomBox(w), faces(w)));
+    for (const b of plan.fireWall.filter(b => b.mat !== 'wall')) house.add(new THREE.Mesh(geomBox(b), mat(BUILTIN[b.mat] || '#333')));
+    for (const b of plan.builtins) house.add(new THREE.Mesh(geomBox(b), mat(BUILTIN[b.mat] || BUILTIN.paint, { roughness: b.mat === 'stone' ? 0.35 : 0.75, clippingPlanes: [clip] })));
+    for (const s of plan.stair) house.add(new THREE.Mesh(geomBox(s), mat(BUILTIN.tread, { clippingPlanes: [clip] })));
+    const glass = new THREE.MeshStandardMaterial({ color: '#8fb4cc', transparent: true, opacity: 0.4, roughness: 0.05, clippingPlanes: [clip], depthWrite: false });
+    for (const o of plan.openings) if (o.kind === 'window') {
+      const th = 0.04, b = o.x0 === o.x1 ? { x0: o.x0 - th, x1: o.x0 + th, y0: o.y0, y1: o.y1, z0: o.z0, z1: o.z1 }
+        : { x0: o.x0, x1: o.x1, y0: o.y0 - th, y1: o.y0 + th, z0: o.z0, z1: o.z1 };
+      house.add(new THREE.Mesh(geomBox(b), glass));
+    }
+    dirty = true;
+  }
+
+  const texCache = new Map();
+  const tex = src => { if (!src) return null; if (!texCache.has(src)) { const t = new THREE.TextureLoader().load(src, () => (dirty = true));
+    t.colorSpace = THREE.SRGBColorSpace; texCache.set(src, t); } return texCache.get(src); };
+  function buildFurniture() {
+    furn.traverse(o => o.geometry?.dispose()); furn.clear();
+    for (const p of state.scheme.pieces) {
+      const g = shape3d(p, ['rug', 'round_rug', 'art', 'tv'].includes(p.type) ? tex(p.photo) : null);
+      g.position.copy(T(p.x, p.y, p.z || 0)); g.rotation.y = -p.rot * Math.PI / 180; g.userData.piece = p.id;
+      g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = [clip]; } });
+      furn.add(g);
+    }
+    dirty = true;
+  }
+
+  // ─── cameras ───
+  function frame(r, m = mode, animate = true) {
+    room = r; mode = m;
+    clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye';
+    const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
+    let pos, tgt;
+    if (m === 'over') { tgt = T(cx, cy, 1.5); pos = T(cx + span * 0.3, cy - span * 1.05, span * 1.25 + 9); controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 4; }
+    else { tgt = T(cx, cy, 4.2); pos = T(cx, y0 + Math.min(2.5, (y1 - y0) * 0.15), 5.3); controls.maxPolarAngle = Math.PI * 0.62; controls.minDistance = 0.5; }
+    controls.maxDistance = 220;
+    if (!animate) { camera.position.copy(pos); controls.target.copy(tgt); controls.update(); dirty = true; return; }
+    const p0 = camera.position.clone(), t0 = controls.target.clone(), t = performance.now();
+    anim = now => { const k = Math.min(1, (now - t) / 650), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+      camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, tgt, e); controls.update(); if (k >= 1) anim = null; };
+  }
+
+  // ─── measure: tap two points ───
+  let measuring = false, first = null, dot = null;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  const dotGeo = new THREE.SphereGeometry(0.09, 16, 12), dotMat = new THREE.MeshBasicMaterial({ color: '#9c7a3c', depthTest: false });
+  const lineMat = new THREE.LineBasicMaterial({ color: '#9c7a3c', depthTest: false });
+  function pick(ev) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects([house, furn], true).find(h => h.object.visible && !(h.object.material?.transparent) &&
+      (mode !== 'over' || h.point.y <= CUT + 0.01));
+    if (!hit) return null;
+    const p = hit.point.clone();
+    // snap to whole quarter inches, and onto a face's plane exactly
+    for (const k of ['x', 'y', 'z']) p[k] = Math.round(p[k] * 48) / 48;
+    return p;
+  }
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', e => (down = [e.clientX, e.clientY]));
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!measuring || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    const p = pick(e); if (!p) return;
+    const d = new THREE.Mesh(dotGeo, dotMat); d.position.copy(p); d.renderOrder = 10; meas.add(d);
+    if (!first) { first = p; dot = d; hooks.onMeasure?.('Tap the second point'); }
+    else {
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([first, p]), lineMat); line.renderOrder = 10; meas.add(line);
+      const el = document.createElement('div'); el.className = 'measure-label';
+      const dist = first.distanceTo(p), dh = Math.hypot(p.x - first.x, p.z - first.z), dv = Math.abs(p.y - first.y);
+      el.textContent = fmtFtIn(dist) + (dh > 0.05 && dv > 0.05 ? `  (↔ ${fmtFtIn(dh)}, ↕ ${fmtFtIn(dv)})` : '');
+      const lab = new CSS2DObject(el); lab.position.copy(first.clone().add(p).multiplyScalar(0.5)); meas.add(lab);
+      first = null; dot = null; hooks.onMeasure?.(`${fmtFtIn(dist)} — tap two more points to measure again`);
+    }
+    dirty = true;
+  });
+  function clearMeasures() { meas.traverse(o => { if (o.isCSS2DObject) o.element.remove(); }); meas.clear(); first = null; dirty = true; }
+
+  // ─── loop ───
+  const hooks = {};
+  controls.addEventListener('change', () => (dirty = true));
+  function size() { const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
+    renderer.setSize(w, h); labels.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); dirty = true; }
+  addEventListener('resize', size);
+  function tick(now) {
+    if (!running) return;
+    requestAnimationFrame(tick);
+    if (anim) anim(now);
+    controls.update();
+    if (dirty || anim) { renderer.render(scene, camera); labels.render(scene, camera); dirty = false; }
+  }
+
+  buildHouse(); buildFurniture();
+  return {
+    hooks,
+    show(r, m) { running = true; size(); frame(r, m ?? mode, false); requestAnimationFrame(tick); },
+    hide() { running = false; },
+    frame, rebuildHouse: buildHouse, rebuildFurniture: buildFurniture,
+    setMeasuring(on) { measuring = on; if (!on && dot) { meas.remove(dot); first = null; dot = null; } dirty = true; },
+    clearMeasures, get mode() { return mode; },
+  };
+}

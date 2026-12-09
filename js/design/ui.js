@@ -1,0 +1,232 @@
+// Forms and sheets: add / edit a piece, the selected-piece inspector, finishes, schemes, GitHub token.
+import { TYPES, TYPE, WALL_HUNG } from './catalog.js';
+import { FLOORS, PAINTS, roomFinish } from './finishes.js';
+import { fmtFtIn, fmtIn, hits } from './geom.js';
+import { state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
+  saveScheme, deleteScheme, token, setToken, slugify } from './store.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const modal = $('#modal'), card = $('#modal-card');
+export function closeModal() { modal.hidden = true; card.innerHTML = ''; document.onpaste = null; }
+modal.addEventListener('pointerdown', e => { if (e.target === modal) closeModal(); });
+function openModal(html) { card.innerHTML = html; modal.hidden = false; card.scrollTop = 0; }
+
+let toastT;
+export function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT);
+  if (ms) toastT = setTimeout(() => (t.hidden = true), ms); }
+
+// lengths: 84 / 84" / 7' / 7'2" / 7 ft 2 in / 213 cm  ->  inches
+export function parseLen(s) {
+  s = String(s || '').trim().toLowerCase().replace(/[”″]/g, '"').replace(/[’′]/g, "'");
+  if (!s) return NaN;
+  let m = s.match(/^([\d.]+)\s*cm$/); if (m) return +m[1] / 2.54;
+  m = s.match(/^([\d.]+)\s*mm$/); if (m) return +m[1] / 25.4;
+  m = s.match(/^([\d.]+)\s*(?:'|ft|feet)\s*(?:([\d.]+)\s*(?:"|in|inches)?)?$/); if (m) return +m[1] * 12 + (+m[2] || 0);
+  m = s.match(/^([\d.]+)\s*(?:"|in|inches)?$/); if (m) return +m[1];
+  return NaN;
+}
+// a product name from the link: …/products/york-slope-arm-sofa/?… -> York Slope Arm Sofa
+function nameFromUrl(u) {
+  try {
+    const parts = new URL(u).pathname.split('/').filter(p => p && !/^(products?|p|shop|catalog|item|dp|ip)$/i.test(p) && !/^\d+$/.test(p));
+    const best = parts.sort((a, b) => (b.match(/-/g) || []).length - (a.match(/-/g) || []).length)[0] || '';
+    return best.replace(/\.(html?|aspx)$/, '').replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase()).replace(/\s\w*\d\w*$/, '').trim();
+  } catch (e) { return ''; }
+}
+const retailer = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
+
+// ─── add / edit piece ───
+export function pieceForm(existing, place) {
+  const p = existing ? { ...existing } : { type: 'sofa', name: '', url: '', w: 0, d: 0, h: 0, color: '', photo: '' };
+  const t0 = TYPE[p.type];
+  const groups = [...new Set(TYPES.map(t => t.group))];
+  openModal(`
+    <h2>${existing ? 'Edit piece' : 'Add a piece'}</h2>
+    <label class="field"><span>Product link (optional)</span>
+      <input id="f-url" type="url" inputmode="url" placeholder="https://www.potterybarn.com/products/…" value="${esc(p.url)}"></label>
+    <label class="field"><span>Name</span><input id="f-name" placeholder="e.g. York slope-arm sofa" value="${esc(p.name)}"></label>
+    <div class="field"><span>Type</span>
+      ${groups.map(gr => `<div class="types" style="margin-bottom:6px">${TYPES.filter(t => t.group === gr).map(t =>
+        `<button type="button" data-type="${t.id}" class="${t.id === p.type ? 'on' : ''}">${t.label}</button>`).join('')}</div>`).join('')}
+    </div>
+    <div class="field"><span>Size from the product page — inches (or 7' 2", 213 cm)</span>
+      <div class="dims">
+        <input id="f-w" placeholder="Width ${t0.w}" value="${p.w ? round(p.w * 12) : ''}">
+        <input id="f-d" placeholder="Depth ${t0.d}" value="${p.d ? round(p.d * 12) : ''}">
+        <input id="f-h" placeholder="Height ${t0.h}" value="${p.h ? round(p.h * 12) : ''}">
+      </div></div>
+    <label class="field" id="f-z-wrap"><span>Height off the floor (inches)</span><input id="f-z" value="${p.z ? round(p.z * 12) : ''}" placeholder="${t0.z}"></label>
+    <div class="field"><span>Product photo (optional — paste, or choose from Photos)</span>
+      <div class="paste-zone" id="f-photo-zone">${p.photo ? `<img src="${esc(p.photo)}">` : ''}Tap to choose a photo, or copy the image on the product page and press Paste</div>
+      <div class="row"><button type="button" class="mini" id="f-paste">Paste image</button>
+        <button type="button" class="mini danger" id="f-photo-clear" ${p.photo ? '' : 'hidden'}>Remove photo</button>
+        <input type="file" id="f-file" accept="image/*" hidden></div></div>
+    <label class="field"><span>Colour</span><div class="row"><input type="color" id="f-color" value="${p.color || t0.color}" style="width:64px;padding:2px">
+      <button type="button" class="mini" id="f-color-photo">Match photo</button></div></label>
+    <p class="err" id="f-err"></p>
+    <div class="btns"><button type="button" class="pill-btn" id="f-cancel">Cancel</button>
+      <button type="button" class="pill-btn accent" id="f-ok">${existing ? 'Update' : 'Place it'}</button></div>`);
+  let type = p.type, photo = p.photo, colorTouched = !!p.color;
+  const showZ = () => { $('#f-z-wrap').hidden = !(WALL_HUNG.has(type) || TYPE[type].z > 0); };
+  showZ();
+  card.querySelectorAll('[data-type]').forEach(b => b.onclick = () => {
+    card.querySelectorAll('[data-type]').forEach(x => x.classList.toggle('on', x === b)); type = b.dataset.type;
+    const t = TYPE[type]; $('#f-w').placeholder = `Width ${t.w}`; $('#f-d').placeholder = `Depth ${t.d}`; $('#f-h').placeholder = `Height ${t.h}`;
+    $('#f-z').placeholder = t.z; if (!colorTouched) $('#f-color').value = t.color; showZ();
+  });
+  $('#f-url').addEventListener('change', () => { const u = $('#f-url').value.trim(); if (u && !$('#f-name').value) $('#f-name').value = nameFromUrl(u); });
+  $('#f-color').addEventListener('input', () => (colorTouched = true));
+  const setPhoto = async blob => {
+    try { photo = await shrinkImage(blob); $('#f-photo-zone').innerHTML = `<img src="${photo}">Photo added`; $('#f-photo-clear').hidden = false;
+      if (!colorTouched) { const c = await dominantColor(photo); if (c) $('#f-color').value = c; } }
+    catch (e) { $('#f-err').textContent = e.message; }
+  };
+  $('#f-photo-zone').onclick = () => $('#f-file').click();
+  $('#f-file').onchange = e => e.target.files[0] && setPhoto(e.target.files[0]);
+  document.onpaste = e => { const it = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/')); if (it) { e.preventDefault(); setPhoto(it.getAsFile()); } };
+  $('#f-paste').onclick = async () => {
+    try { for (const it of await navigator.clipboard.read()) { const ty = it.types.find(x => x.startsWith('image/')); if (ty) return setPhoto(await it.getType(ty)); }
+      $('#f-err').textContent = 'No image on the clipboard. On the product page, press and hold the photo and choose Copy.'; }
+    catch (e) { $('#f-err').textContent = 'This browser blocked clipboard reading — tap the box above to choose the photo instead.'; }
+  };
+  $('#f-photo-clear').onclick = () => { photo = ''; $('#f-photo-zone').textContent = 'Tap to choose a photo'; $('#f-photo-clear').hidden = true; };
+  $('#f-color-photo').onclick = async () => { if (!photo) return; const c = await dominantColor(photo); if (c) { $('#f-color').value = c; colorTouched = true; } };
+  $('#f-cancel').onclick = closeModal;
+  $('#f-ok').onclick = () => {
+    const t = TYPE[type], val = (id, def) => { const v = $(id).value.trim(); return v ? parseLen(v) : def; };
+    const w = val('#f-w', t.w), d = val('#f-d', t.d), h = val('#f-h', t.h), z = val('#f-z', t.z);
+    if ([w, d, h, z].some(v => !isFinite(v) || v < 0) || w < 0.5 || d < 0.1) {
+      $('#f-err').textContent = 'Enter sizes as inches (84), feet-inches (7\' 2") or cm (213 cm).'; return; }
+    if (w > 300 || d > 300 || h > 144) { $('#f-err').textContent = 'That is bigger than 25 ft — check the units.'; return; }
+    snapshot();
+    const out = { ...(existing || {}), type, name: $('#f-name').value.trim() || t.label, url: $('#f-url').value.trim(),
+      w: w / 12, d: d / 12, h: Math.max(h, 0.5) / 12, z: (WALL_HUNG.has(type) || t.z) ? z / 12 : 0,
+      color: $('#f-color').value, photo };
+    if (existing) Object.assign(state.scheme.pieces.find(q => q.id === existing.id), out);
+    else { const [x, y] = place(); state.scheme.pieces.push({ id: uid(), x, y, rot: 0, ...out }); }
+    closeModal(); commit('pieces');
+    return out;
+  };
+}
+const round = v => Math.round(v * 10) / 10;
+
+// ─── inspector for the selected piece ───
+export function inspector(plan, id, actions) {
+  const box = $('#inspector'), p = state.scheme.pieces.find(q => q.id === id);
+  if (!p) { box.hidden = true; return; }
+  const h = hits(p, plan, state.scheme.pieces);
+  box.innerHTML = `
+    ${p.photo ? `<img class="photo" src="${esc(p.photo)}" alt="">` : ''}
+    <h3>${esc(p.name || TYPE[p.type]?.label)}</h3>
+    <div class="meta">${esc(TYPE[p.type]?.label)} · ${fmtIn(p.w)} W × ${fmtIn(p.d)} D × ${fmtIn(p.h)} H
+      ${p.url ? `<br><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(retailer(p.url))} ↗</a>` : ''}
+      ${h.length ? `<br><span style="color:var(--danger)">Overlaps ${esc(h[0].replace(/_/g, ' '))}</span>` : ''}</div>
+    <div class="row"><label>Rotate</label>
+      <button class="mini" data-r="-15">⟲ 15°</button><button class="mini" data-r="15">15° ⟳</button>
+      <button class="mini" data-r="90">90°</button><span class="meta" style="margin:0">${Math.round(p.rot)}°</span></div>
+    <div class="row"><button class="mini" id="i-edit">Edit</button><button class="mini" id="i-dup">Duplicate</button>
+      <button class="mini danger" id="i-del">Delete</button><button class="mini" id="i-close">Done</button></div>`;
+  box.hidden = false;
+  box.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { snapshot(); p.rot = (((p.rot + +b.dataset.r) % 360) + 360) % 360; commit('move'); });
+  $('#i-edit').onclick = () => pieceForm(p);
+  $('#i-dup').onclick = () => { snapshot(); const q = { ...p, id: uid(), x: p.x + 1, y: p.y - 1 }; state.scheme.pieces.push(q); commit('pieces'); actions.select(q.id); };
+  $('#i-del').onclick = () => actions.remove(p.id);
+  $('#i-close').onclick = () => actions.select(null);
+}
+
+// ─── finishes for a room ───
+export function finishesForm(plan, roomId, onRoom) {
+  const rooms = plan.rooms.filter(r => !['stair', 'entry'].includes(r.id));
+  const r = rooms.find(q => q.id === roomId) || rooms[0];
+  const f = roomFinish(state.scheme, r.id);
+  openModal(`
+    <h2>Finishes</h2>
+    <label class="field"><span>Room</span><select id="fin-room">${rooms.map(q => `<option value="${q.id}" ${q.id === r.id ? 'selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>
+    <div class="field"><span>Floor</span><div class="swatches">${FLOORS.map(x => `<button class="swatch ${x.id === f.floor ? 'on' : ''}" data-floor="${x.id}" title="${x.label}" style="background:${x.color}"></button>`).join('')}</div>
+      <small class="meta" id="fin-floor-l" style="color:var(--muted);font-size:.75rem">${FLOORS.find(x => x.id === f.floor)?.label || ''}</small></div>
+    <div class="field"><span>Wall paint</span><div class="swatches">${PAINTS.map(x => `<button class="swatch ${x.id === f.paint && !state.scheme.finishes?.[r.id]?.paintColor ? 'on' : ''}" data-paint="${x.id}" title="${x.label}" style="background:${x.color}"></button>`).join('')}
+      <input type="color" id="fin-custom" value="${f.paintColor}" title="Custom colour" style="width:34px;height:34px;border-radius:50%;border:2px solid var(--border);padding:0"></div>
+      <small class="meta" style="color:var(--muted);font-size:.75rem">Exact paint name / code (optional)</small>
+      <input id="fin-note" placeholder="e.g. Benjamin Moore White Dove OC-17" value="${esc(state.scheme.finishes?.[r.id]?.note || '')}"></div>
+    <div class="btns"><button class="pill-btn" id="fin-all">Use on every room</button><button class="pill-btn accent" id="fin-done">Done</button></div>`);
+  const set = (patch) => { snapshot(); state.scheme.finishes = state.scheme.finishes || {};
+    state.scheme.finishes[r.id] = { ...(state.scheme.finishes[r.id] || {}), ...patch }; commit('finish'); };
+  $('#fin-room').onchange = e => { finishesForm(plan, e.target.value, onRoom); onRoom?.(e.target.value); };
+  card.querySelectorAll('[data-floor]').forEach(b => b.onclick = () => { set({ floor: b.dataset.floor, floorColor: undefined });
+    card.querySelectorAll('[data-floor]').forEach(x => x.classList.toggle('on', x === b)); $('#fin-floor-l').textContent = b.title; });
+  card.querySelectorAll('[data-paint]').forEach(b => b.onclick = () => { set({ paint: b.dataset.paint, paintColor: undefined });
+    card.querySelectorAll('[data-paint]').forEach(x => x.classList.toggle('on', x === b)); });
+  $('#fin-custom').onchange = e => { set({ paintColor: e.target.value }); card.querySelectorAll('[data-paint]').forEach(x => x.classList.remove('on')); };
+  $('#fin-note').onchange = e => set({ note: e.target.value.trim() });
+  $('#fin-all').onclick = () => { const cur = state.scheme.finishes[r.id] || {}; snapshot();
+    for (const q of rooms) if (!['garage', 'porch', 'veranda', 'bath2'].includes(q.id)) state.scheme.finishes[q.id] = { ...cur };
+    commit('finish'); toast('Applied to the interior rooms (not the bath, porch or garage)'); };
+  $('#fin-done').onclick = closeModal;
+}
+
+// ─── GitHub token ───
+export function tokenForm(after) {
+  openModal(`
+    <h2>Connect saving</h2>
+    <p>Saving writes your schemes into the site's GitHub repository. This device needs a GitHub access token once (the
+      photo gallery uses the same one, so if you upload photos here you may already have it).</p>
+    <p>1. Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub → new fine-grained token</a>.<br>
+      2. Repository access: <b>Only select repositories → 310-duncaster</b>.<br>
+      3. Permissions → Repository → <b>Contents: Read and write</b>. Generate, copy it.<br>
+      4. Paste it below. It stays on this device only.</p>
+    <label class="field"><span>Token</span><input id="t-tok" type="password" autocomplete="off" placeholder="github_pat_…" value=""></label>
+    <p class="err" id="t-err"></p>
+    <div class="btns">${token() ? '<button class="pill-btn" id="t-forget">Forget token</button>' : ''}
+      <button class="pill-btn" id="t-cancel">Cancel</button><button class="pill-btn accent" id="t-ok">Save token</button></div>`);
+  $('#t-cancel').onclick = closeModal;
+  if ($('#t-forget')) $('#t-forget').onclick = () => { setToken(''); toast('Token removed from this device'); closeModal(); };
+  $('#t-ok').onclick = () => { const v = $('#t-tok').value.trim();
+    if (!/^(github_pat_|ghp_)/.test(v)) { $('#t-err').textContent = 'That does not look like a GitHub token (starts with github_pat_).'; return; }
+    setToken(v); closeModal(); after?.(); };
+}
+
+export async function doSave() {
+  if (!token()) return tokenForm(doSave);
+  const btn = $('#save-btn'); btn.disabled = true;
+  try { await saveScheme(m => toast(m, 0)); toast(`Saved “${state.scheme.name}”. Others see it in about a minute.`); }
+  catch (e) { if (e.auth) { toast(e.message, 5000); tokenForm(doSave); } else toast(e.message, 6000); }
+  finally { btn.disabled = false; }
+}
+
+// ─── schemes ───
+export async function schemesForm() {
+  openModal(`<h2>Schemes</h2><p>Loading…</p>`);
+  let list = [];
+  try { list = await listSchemes(); } catch (e) { /* offline */ }
+  const cur = state.scheme;
+  openModal(`
+    <h2>Schemes</h2>
+    <label class="field"><span>This scheme's name</span><div class="row" style="margin:0"><input id="s-name" style="flex:1" value="${esc(cur.name)}">
+      <button class="mini" id="s-rename">Rename</button></div></label>
+    <div class="row"><button class="mini" id="s-new">New blank scheme</button><button class="mini" id="s-copy">Save a copy as…</button></div>
+    <div class="field"><span>Saved</span><div class="list">${list.length ? list.map(s => `
+      <div class="item ${s.slug === cur.slug ? 'on' : ''}" data-slug="${esc(s.slug)}"><div class="grow"><b>${esc(s.name)}</b>
+        <small>${s.updated ? new Date(s.updated).toLocaleString() : 'not saved yet'}${s.pieces != null ? ` · ${s.pieces} pieces` : ''}</small></div>
+        <button class="mini danger" data-del="${esc(s.slug)}" aria-label="Delete">✕</button></div>`).join('') : '<p>Nothing saved yet — press Save to keep this one.</p>'}</div></div>
+    ${state.dirty ? '<p style="color:var(--danger)">This scheme has unsaved changes.</p>' : ''}
+    <div class="btns"><button class="pill-btn" id="s-token">${token() ? 'GitHub token…' : 'Connect saving…'}</button><button class="pill-btn accent" id="s-done">Done</button></div>`);
+  $('#s-done').onclick = closeModal;
+  $('#s-token').onclick = () => tokenForm();
+  $('#s-rename').onclick = () => { const n = $('#s-name').value.trim(); if (!n) return; snapshot(); cur.name = n; commit('meta'); toast('Renamed — press Save to keep it'); };
+  $('#s-new').onclick = () => { if (state.dirty && !confirm('Discard unsaved changes to this scheme?')) return;
+    const n = prompt('Name for the new scheme', 'Option B'); if (!n) return; load(blankScheme(n), { dirty: true }); closeModal(); };
+  $('#s-copy').onclick = () => { const n = prompt('Name for the copy', cur.name + ' (copy)'); if (!n) return;
+    load({ ...JSON.parse(JSON.stringify(cur)), name: n, slug: slugify(n), updated: null }, { dirty: true }); closeModal(); toast('Copy made — press Save to keep it'); };
+  card.querySelectorAll('.item[data-slug]').forEach(it => it.onclick = async e => {
+    if (e.target.dataset.del) return;
+    if (state.dirty && !confirm('Discard unsaved changes to this scheme?')) return;
+    try { load(await readScheme(it.dataset.slug)); closeModal(); history.replaceState(null, '', `?scheme=${it.dataset.slug}`); }
+    catch (err) { toast(err.message, 5000); }
+  });
+  card.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+    if (!token()) return tokenForm();
+    if (!confirm(`Delete the saved scheme “${b.closest('.item').querySelector('b').textContent}”? (GitHub keeps its history.)`)) return;
+    try { await deleteScheme(b.dataset.del); toast('Deleted'); schemesForm(); } catch (e) { toast(e.message, 5000); }
+  });
+}
