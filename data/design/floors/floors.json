@@ -1,42 +1,52 @@
 {
  "oak_natural": {
   "tile": 17.0604,
+  "along": "Y",
   "wrap": "repeat"
  },
  "oak_light": {
   "tile": 17.0604,
+  "along": "Y",
   "wrap": "repeat"
  },
  "oak_smoked": {
   "tile": 17.0604,
+  "along": "Y",
   "wrap": "repeat"
  },
  "walnut": {
   "tile": 17.0604,
+  "along": "Y",
   "wrap": "repeat"
  },
  "tile_light": {
   "tile": 11.811,
+  "along": "Y",
   "wrap": "repeat"
  },
  "tile_dark": {
   "tile": 11.811,
+  "along": "Y",
   "wrap": "repeat"
  },
  "limestone": {
   "tile": 11.811,
+  "along": "Y",
   "wrap": "repeat"
  },
  "marble": {
   "tile": 9.8425,
+  "along": "Y",
   "wrap": "mirror"
  },
  "carpet": {
   "tile": 6.5617,
+  "along": "Y",
   "wrap": "mirror"
  },
  "concrete": {
   "tile": 9.8425,
+  "along": "Y",
   "wrap": "mirror"
  }
 }

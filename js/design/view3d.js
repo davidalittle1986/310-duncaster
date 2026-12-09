@@ -102,6 +102,8 @@ export function createView3d(host, plan) {
   // ─── cameras ───
   function frame(r, m = mode, animate = true) {
     room = r; mode = m;
+    // near clip: far enough out in the overview that the oak (1/8" above the slab) never flickers through it
+    camera.near = m === 'over' ? 1.0 : 0.15; camera.updateProjectionMatrix();
     clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed; detailed?.showRoof(m === 'eye');
     const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
