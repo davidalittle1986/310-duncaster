@@ -1,0 +1,53 @@
+{
+ "name": "Living room",
+ "slug": "living-room",
+ "updated": "2026-12-09T22:38:12.000Z",
+ "pieces": [
+  {
+   "id": "camden1",
+   "type": "coffee_table",
+   "name": "Camden Rectangular Coffee Table 55\"",
+   "url": "https://www.potterybarn.com/products/camden-coffee-table-mp/",
+   "w": 4.583333333333333,
+   "d": 2.9166666666666665,
+   "h": 1.25,
+   "z": 0,
+   "color": "#b49a7c",
+   "x": 8.5,
+   "y": 29.2,
+   "rot": 90,
+   "photo": "https://assets.pbimgs.com/pbimgs/ab/images/dp/wcm/202640/0006/camden-rectangular-coffee-table-55-2-c.jpg"
+  },
+  {
+   "id": "remmy1",
+   "x": 8.5,
+   "y": 24.0,
+   "rot": 180,
+   "type": "armchair",
+   "name": "Remmy Chair 39\" \u2013 Basketweave Slub, Ivory",
+   "url": "https://www.potterybarn.com/products/remmy-upholstered-armchair/",
+   "w": 3.25,
+   "d": 3.0,
+   "h": 2.75,
+   "z": 0,
+   "color": "#e6dfd1",
+   "photo": "https://assets.pbimgs.com/pbimgs/ab/images/dp/wcm/202629/0076/remmy-chair-c.jpg"
+  },
+  {
+   "id": "remmy2",
+   "x": 8.5,
+   "y": 34.4,
+   "rot": 0,
+   "type": "armchair",
+   "name": "Remmy Chair 39\" \u2013 Basketweave Slub, Ivory",
+   "url": "https://www.potterybarn.com/products/remmy-upholstered-armchair/",
+   "w": 3.25,
+   "d": 3.0,
+   "h": 2.75,
+   "z": 0,
+   "color": "#e6dfd1",
+   "photo": "https://assets.pbimgs.com/pbimgs/ab/images/dp/wcm/202629/0076/remmy-chair-c.jpg"
+  }
+ ],
+ "finishes": {}
+}
