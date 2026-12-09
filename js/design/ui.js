@@ -2,7 +2,7 @@
 import { TYPES, TYPE, WALL_HUNG } from './catalog.js';
 import { FLOORS, PAINTS, roomFinish } from './finishes.js';
 import { fmtFtIn, fmtIn, hits } from './geom.js';
-import { state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
+import { checkToken, state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
   saveScheme, deleteScheme, token, setToken, slugify } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -181,9 +181,13 @@ export function tokenForm(after) {
       <button class="pill-btn" id="t-cancel">Cancel</button><button class="pill-btn accent" id="t-ok">Save token</button></div>`);
   $('#t-cancel').onclick = closeModal;
   if ($('#t-forget')) $('#t-forget').onclick = () => { setToken(''); toast('Token removed from this device'); closeModal(); };
-  $('#t-ok').onclick = () => { const v = $('#t-tok').value.trim();
+  $('#t-ok').onclick = async () => { const v = $('#t-tok').value.trim();
     if (!/^(github_pat_|ghp_)/.test(v)) { $('#t-err').textContent = 'That does not look like a GitHub token (starts with github_pat_).'; return; }
-    setToken(v); closeModal(); after?.(); };
+    const ok = $('#t-ok'); ok.disabled = true; ok.textContent = 'Checking…';
+    const why = await checkToken(v);
+    ok.disabled = false; ok.textContent = 'Save token';
+    if (why) { $('#t-err').textContent = why; return; }
+    setToken(v); closeModal(); toast('Token works — saving'); after?.(); };
 }
 
 export async function doSave() {

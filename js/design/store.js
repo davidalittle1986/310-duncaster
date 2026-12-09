@@ -70,6 +70,21 @@ export async function readScheme(slug) {
 export const token = () => { try { return localStorage.getItem('gh_token') || ''; } catch (e) { return ''; } };
 export const setToken = t => { if (t) localStorage.setItem('gh_token', t.trim()); else localStorage.removeItem('gh_token'); };
 
+// check a token before keeping it: returns '' if it can write to the repo, else a plain-English reason
+export async function checkToken(tok) {
+  let r;
+  try {
+    r = await fetch(`https://api.github.com/repos/${REPO.owner}/${REPO.name}`, { cache: 'no-store',
+      headers: { Authorization: `Bearer ${tok}`, Accept: 'application/vnd.github+json' } });
+  } catch (e) { return 'Could not reach GitHub — check the connection and try again.'; }
+  if (r.status === 401) return 'GitHub does not recognise this token: it was mistyped, revoked or has expired. Make a new one.';
+  if (r.status === 404 || r.status === 403) return 'The token works but cannot see 310-duncaster. Edit it on GitHub: Repository access → Only select repositories → 310-duncaster.';
+  if (!r.ok) return `GitHub answered ${r.status}. Try again in a minute.`;
+  const j = await r.json();
+  if (j.permissions && !j.permissions.push) return 'The token can read 310-duncaster but not write to it. Edit it on GitHub: Permissions → Repository → Contents → Read and write.';
+  return '';
+}
+
 async function gh(method, path, body) {
   const r = await fetch(API + path + (method === 'GET' ? `?ref=${REPO.branch}&t=${Date.now()}` : ''), {
     method, cache: 'no-store',
@@ -77,7 +92,8 @@ async function gh(method, path, body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (method === 'GET' && r.status === 404) return null;
-  if (r.status === 401 || r.status === 403) { const e = new Error('GitHub refused the token (expired, or missing Contents read/write on 310-duncaster).'); e.auth = true; throw e; }
+  if (r.status === 401) { const e = new Error('GitHub no longer accepts the saved token (expired or revoked) — paste a new one.'); e.auth = true; throw e; }
+  if (r.status === 403) { const e = new Error('The saved token cannot write to 310-duncaster — it needs Contents: Read and write.'); e.auth = true; throw e; }
   if (!r.ok) throw new Error(`GitHub ${method} ${path}: ${r.status} ${(await r.text()).slice(0, 160)}`);
   return r.json();
 }
