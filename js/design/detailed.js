@@ -10,7 +10,7 @@ const BASE = 'data/design/';
 const FT = 0.3048;
 const MODEL_TILE_FT = 5.2 / FT;                     // the floor layers' UVs repeat every 5.2 m (export_glb FLOOR_TILE)
 
-export async function loadDetailed({ clip, onProgress }) {
+export async function loadDetailed({ clip, onProgress, redraw }) {
   const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
   const loader = new GLTFLoader().setDRACOLoader(draco);
   const [gltf, lm, floors] = await Promise.all([
@@ -24,7 +24,7 @@ export async function loadDetailed({ clip, onProgress }) {
   const lmTex = {};
   const lightmap = file => {
     if (!lmTex[file]) {
-      const t = texLoader.load(BASE + 'lightmaps/' + file);
+      const t = texLoader.load(BASE + 'lightmaps/' + file, () => redraw?.());
       t.flipY = false; t.channel = 1; t.colorSpace = THREE.SRGBColorSpace; lmTex[file] = t;
     }
     return lmTex[file];
@@ -44,6 +44,7 @@ export async function loadDetailed({ clip, onProgress }) {
           metalness: 0, depthWrite: false, clippingPlanes: [clip] });
       }
       if (!file) { m.clippingPlanes = [clip]; return m; }
+      if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
       return new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, lightMap: lightmap(file),
         lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] });
     };
@@ -59,10 +60,11 @@ export async function loadDetailed({ clip, onProgress }) {
   const floorTex = {};
   const floorMap = id => {
     if (!floorTex[id] && floors[id]) {
-      const t = texLoader.load(BASE + `floors/${id}.jpg`);
+      const t = texLoader.load(BASE + `floors/${id}.jpg`, () => redraw?.());
       t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = floors[id].wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
       t.repeat.setScalar(MODEL_TILE_FT / floors[id].tile);
+      if (floors[id].along !== 'Y') { t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; }   // older bakes ran along X
       floorTex[id] = t;
     }
     return floorTex[id];
@@ -86,6 +88,10 @@ export async function loadDetailed({ clip, onProgress }) {
       }
     }
   }
-  return { root, applyFinishes };
+  // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
+  const roof = [];
+  root.traverse(o => { if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling|Veranda_Ceiling|Veranda_Roof|Floor2_Structure|Porte_Cochere)$/.test(o.name)) roof.push(o); });
+  const showRoof = on => roof.forEach(o => (o.visible = on));
+  return { root, applyFinishes, showRoof };
 }
 

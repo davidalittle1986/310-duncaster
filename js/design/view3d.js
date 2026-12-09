@@ -12,7 +12,7 @@ import { loadDetailed } from './detailed.js';
 const BUILTIN = { paint: '#efebe3', bluegrey: '#6f7f8c', oak: '#b88c5e', plaster: '#ebe5da', stone: '#f0eee9', steel: '#a8adb1',
   tread: '#b88c5e', firebox: '#1e1c1a' };
 const EXTERIOR = '#e6e1d7';
-const CUT = 7.5;                                                // overview: walls cut at 7'-6" so you can see in
+const CUT = 11;                                                 // overview: roof off, walls cut at 11'-0"
 
 export function createView3d(host, plan) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -102,7 +102,7 @@ export function createView3d(host, plan) {
   // ─── cameras ───
   function frame(r, m = mode, animate = true) {
     room = r; mode = m;
-    clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed;
+    clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed; detailed?.showRoof(m === 'eye');
     const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
     let pos, tgt;
@@ -168,10 +168,10 @@ export function createView3d(host, plan) {
   buildHouse(); buildFurniture();
 
   // swap the quick box house for the full model when it arrives
-  loadDetailed({ clip, onProgress: f => hooks.onLoad?.(f) }).then(d => {
+  loadDetailed({ clip, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
     detailed = d;
     house.visible = false; ceilings.visible = false; ground.visible = false;
-    scene.add(d.root); d.applyFinishes(state.scheme);
+    scene.add(d.root); d.applyFinishes(state.scheme); d.showRoof(mode === 'eye');
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;   // the renders: AgX, +0.6 EV
     scene.background = new THREE.Color('#dfe6ea');
     // live light for what isn't baked (frames, rails, trees, furniture): soft room reflections + a warm sun
