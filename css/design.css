@@ -160,3 +160,8 @@ button, select, input, textarea { font: inherit; color: inherit; }
   .seg button { padding: 0 13px; height: 28px; }
 }
 @media (max-width: 380px) { #theme-btn { display: none; } }
+
+/* type guessed from the product link: ring + note so it's easy to spot */
+.types button.guessed { box-shadow: 0 0 0 3px var(--bg, #fff), 0 0 0 5px var(--accent, #9a7b3c); font-weight: 600; position: relative; }
+.types button.guessed::after { content: 'guessed'; position: absolute; top: -9px; right: 6px; font-size: 10px; line-height: 1;
+  padding: 2px 5px; border-radius: 6px; background: var(--accent, #9a7b3c); color: #fff; font-weight: 600; }

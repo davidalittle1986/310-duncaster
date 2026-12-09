@@ -36,6 +36,28 @@ function nameFromUrl(u) {
 }
 const retailer = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return ''; } };
 
+// best guess at the piece type from a product name / link (most specific first)
+const GUESS = [
+  [/round[\s-]*(rug|carpet)|rug.*\bround\b/, 'round_rug'], [/\b(rugs?|carpet|runner|dhurrie|kilim)\b/, 'rug'],
+  [/floor[\s-]*lamp/, 'floor_lamp'], [/\blamp\b/, 'table_lamp'], [/nightstand|bedside/, 'nightstand'],
+  [/sectional/, 'sectional'], [/loveseat|love[\s-]seat|settee/, 'loveseat'], [/\b(sofa|couch)\b/, 'sofa'],
+  [/ottoman|pouf|footstool/, 'ottoman'], [/bar[\s-]*stool|counter[\s-]*stool|\bstool\b/, 'bar_stool'],
+  [/dining[\s-]*(side|arm)?[\s-]*chair/, 'dining_chair'], [/arm[\s-]*chair|swivel|lounge[\s-]*chair|accent[\s-]*chair|club[\s-]*chair|\bchair\b/, 'armchair'],
+  [/\bbench\b/, 'bench'], [/(round|oval|pedestal).*coffee|coffee.*\b(round|drum)\b/, 'round_coffee'], [/coffee[\s-]*table|cocktail[\s-]*table/, 'coffee_table'],
+  [/side[\s-]*table|end[\s-]*table|accent[\s-]*table|drink[\s-]*table|\bc[\s-]*table/, 'side_table'], [/console/, 'console'],
+  [/(round|pedestal).*(dining|table)|dining.*\bround\b/, 'round_table'], [/dining[\s-]*table|kitchen[\s-]*table|extending[\s-]*table/, 'dining_table'],
+  [/\bdesk\b/, 'desk'], [/media|tv[\s-]*(stand|console)|entertainment/, 'media'],
+  [/dresser|chest[\s-]*of[\s-]*drawers|\bchest\b/, 'dresser'], [/bookcase|bookshelf|etagere|shelving/, 'bookcase'],
+  [/\bking\b/, 'bed_king'], [/\bbed\b|headboard/, 'bed_queen'],
+  [/\bplant\b|\btree\b|\bfaux\b|\bolive\b|\bfig\b/, 'plant'], [/\btv\b|television/, 'tv'], [/mirror|\bart\b|\bprint\b|canvas/, 'art'],
+  [/piano/, 'piano'], [/\btable\b/, 'coffee_table'],
+];
+export function guessType(text) {
+  const s = ' ' + String(text || '').toLowerCase().replace(/https?:\/\/[^/]+/, '').replace(/[-_/?=&.+%]+/g, ' ') + ' ';
+  for (const [re, id] of GUESS) if (re.test(s) && TYPE[id]) return id;
+  return null;
+}
+
 // ─── add / edit piece ───
 export function pieceForm(existing, place) {
   const p = existing ? { ...existing } : { type: 'sofa', name: '', url: '', w: 0, d: 0, h: 0, color: '', photo: '' };
@@ -70,12 +92,25 @@ export function pieceForm(existing, place) {
   let type = p.type, photo = p.photo, colorTouched = !!p.color;
   const showZ = () => { $('#f-z-wrap').hidden = !(WALL_HUNG.has(type) || TYPE[type].z > 0); };
   showZ();
-  card.querySelectorAll('[data-type]').forEach(b => b.onclick = () => {
-    card.querySelectorAll('[data-type]').forEach(x => x.classList.toggle('on', x === b)); type = b.dataset.type;
+  let typeTouched = !!existing;
+  const pickType = (b, guessed) => {
+    card.querySelectorAll('[data-type]').forEach(x => { x.classList.toggle('on', x === b); x.classList.toggle('guessed', guessed && x === b); });
+    type = b.dataset.type;
     const t = TYPE[type]; $('#f-w').placeholder = `Width ${t.w}`; $('#f-d').placeholder = `Depth ${t.d}`; $('#f-h').placeholder = `Height ${t.h}`;
     $('#f-z').placeholder = t.z; if (!colorTouched) $('#f-color').value = t.color; showZ();
-  });
-  $('#f-url').addEventListener('change', () => { const u = $('#f-url').value.trim(); if (u && !$('#f-name').value) $('#f-name').value = nameFromUrl(u); });
+  };
+  card.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { typeTouched = true; pickType(b, false); });
+  // guess the type from the link / name until the owner picks one themselves
+  const guess = () => {
+    if (typeTouched) return;
+    const id = guessType($('#f-name').value + ' ' + $('#f-url').value);
+    const b = id && card.querySelector(`[data-type="${id}"]`);
+    if (b && id !== type) pickType(b, true); else if (b) b.classList.add('guessed');
+  };
+  const fromUrl = () => { const u = $('#f-url').value.trim(); if (u && !$('#f-name').value) $('#f-name').value = nameFromUrl(u); guess(); };
+  $('#f-url').addEventListener('change', fromUrl);
+  $('#f-url').addEventListener('paste', () => setTimeout(fromUrl, 0));
+  $('#f-name').addEventListener('input', guess);
   $('#f-color').addEventListener('input', () => (colorTouched = true));
   const setPhoto = async blob => {
     try { photo = await shrinkImage(blob); $('#f-photo-zone').innerHTML = `<img src="${photo}">Photo added`; $('#f-photo-clear').hidden = false;
