@@ -1,0 +1,39 @@
+{
+ "version": 1,
+ "name": "Option A",
+ "slug": "option-a",
+ "updated": "2026-12-09T22:47:42.002Z",
+ "pieces": [
+  {
+   "id": "mx5ni72",
+   "x": 13.270833333333334,
+   "y": 33.947916666666664,
+   "rot": 0,
+   "type": "armchair",
+   "name": "Remmy Upholstered Armchair",
+   "url": "https://www.potterybarn.com/products/remmy-upholstered-armchair/?_cn_psugg_q=camden%20arm",
+   "w": 2.6666666666666665,
+   "d": 2.75,
+   "h": 2.75,
+   "z": 0,
+   "color": "#9a6b45",
+   "photo": ""
+  },
+  {
+   "id": "u05lxfq",
+   "x": 8.541666666666666,
+   "y": 33.979166666666664,
+   "rot": 0,
+   "type": "armchair",
+   "name": "Remmy Upholstered Armchair",
+   "url": "https://www.potterybarn.com/products/remmy-upholstered-armchair/?_cn_psugg_q=camden%20arm",
+   "w": 2.6666666666666665,
+   "d": 2.75,
+   "h": 2.75,
+   "z": 0,
+   "color": "#9a6b45",
+   "photo": ""
+  }
+ ],
+ "finishes": {}
+}
