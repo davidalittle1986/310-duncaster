@@ -2,7 +2,7 @@
  "version": 1,
  "name": "Option A",
  "slug": "option-a",
- "updated": "2026-12-09T22:53:04.650Z",
+ "updated": "2026-12-09T22:53:22.117Z",
  "pieces": [
   {
    "id": "mx5ni72",
@@ -81,9 +81,9 @@
   },
   {
    "id": "e7y5bdk",
-   "x": 9.5,
-   "y": 30,
-   "rot": 0,
+   "x": 16.760416666666668,
+   "y": 28.8125,
+   "rot": 90,
    "type": "sofa",
    "name": "Pearce Square Upholstered Sofa Collection",
    "url": "https://www.potterybarn.com/products/pearce-square-upholstered-sofa-collection/",
