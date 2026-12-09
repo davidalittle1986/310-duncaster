@@ -94,6 +94,11 @@ async function setView(v) {
       const { createView3d } = await import('./view3d.js');
       view3d = createView3d($('#stage3d'), plan);
       view3d.hooks.onMeasure = m => ($('#hint').textContent = m);
+      view3d.hooks.onLoad = (f, ok) => {
+        if (ok === undefined) { if (view === '3d' && !measuring) $('#hint').textContent = `Loading the full model… ${Math.round(f * 100)}%`; return; }
+        if (ok === false) toast('Could not load the detailed model — showing the simple one', 5000);
+        hint();
+      };
       $('#toast').hidden = true;
     }
     view3d.show(p2.room, view3d.mode);

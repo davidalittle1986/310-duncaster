@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { shape3d, mat } from './catalog.js';
 import { roomAt, roomBounds, fmtFtIn } from './geom.js';
 import { roomFinish } from './finishes.js';
 import { state } from './store.js';
+import { loadDetailed } from './detailed.js';
 
 const BUILTIN = { paint: '#efebe3', bluegrey: '#6f7f8c', oak: '#b88c5e', plaster: '#ebe5da', stone: '#f0eee9', steel: '#a8adb1',
   tread: '#b88c5e', firebox: '#1e1c1a' };
@@ -25,7 +27,7 @@ export function createView3d(host, plan) {
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#e9e5de');
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9c9282, 1.6));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x9c9282, 1.6); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff4e6, 1.3); sun.position.set(-30, 60, 40); scene.add(sun);
   const fill = new THREE.DirectionalLight(0xe8eeff, 0.45); fill.position.set(40, 30, -30); scene.add(fill);
 
@@ -47,7 +49,9 @@ export function createView3d(host, plan) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#b9b8a4', { roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(34, -0.02, -38); scene.add(ground);
 
+  let detailed = null;
   function buildHouse() {
+    if (detailed) { detailed.applyFinishes(state.scheme); dirty = true; return; }
     house.traverse(o => o.geometry?.dispose()); house.clear();
     // floors, per room
     for (const r of plan.rooms) {
@@ -98,7 +102,7 @@ export function createView3d(host, plan) {
   // ─── cameras ───
   function frame(r, m = mode, animate = true) {
     room = r; mode = m;
-    clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye';
+    clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed;
     const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
     let pos, tgt;
@@ -120,7 +124,7 @@ export function createView3d(host, plan) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObjects([house, furn], true).find(h => h.object.visible && !(h.object.material?.transparent) &&
+    const hit = ray.intersectObjects([detailed ? detailed.root : house, furn], true).find(h => h.object.visible && !(h.object.material?.transparent) &&
       (mode !== 'over' || h.point.y <= CUT + 0.01));
     if (!hit) return null;
     const p = hit.point.clone();
@@ -162,6 +166,21 @@ export function createView3d(host, plan) {
   }
 
   buildHouse(); buildFurniture();
+
+  // swap the quick box house for the full model when it arrives
+  loadDetailed({ clip, onProgress: f => hooks.onLoad?.(f) }).then(d => {
+    detailed = d;
+    house.visible = false; ceilings.visible = false; ground.visible = false;
+    scene.add(d.root); d.applyFinishes(state.scheme);
+    renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;   // the renders: AgX, +0.6 EV
+    scene.background = new THREE.Color('#dfe6ea');
+    // live light for what isn't baked (frames, rails, trees, furniture): soft room reflections + a warm sun
+    const pm = new THREE.PMREMGenerator(renderer);
+    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+    hemi.intensity = 0.7; sun.intensity = 1.6; fill.intensity = 0.2;
+    hooks.onLoad?.(1, true); dirty = true;
+  }).catch(e => { console.error(e); hooks.onLoad?.(1, false); });
+
   return {
     hooks,
     show(r, m) { running = true; size(); frame(r, m ?? mode, false); requestAnimationFrame(tick); },
