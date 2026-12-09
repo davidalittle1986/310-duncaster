@@ -27,7 +27,29 @@ const p2 = createPlan(svg, plan, {
   onSelect: id => { inspector(plan, id, actions); hint(); },
   onEdit: () => {},
   onRoomTap: r => { if (p2.room?.id !== r.id) chooseRoom(r.id); },
+  onMeasure: m => ($('#hint').textContent = m),
 });
+
+// 2D measuring: tap two points; the dimensions belong to the design (saved with it) and show / hide as a set
+function setMeasuring2d(on) {
+  p2.setMeasuring(on); $('#measure2d-btn').classList.toggle('on', on);
+  $('#measure2d-btn').textContent = on ? 'Done measuring' : 'Measure';
+  $('#add-btn').hidden = on; $('#finish-btn').hidden = on;
+  dimsToggle(); hint();
+}
+function dimsToggle() {
+  const n = (state.scheme.measures || []).length, b = $('#dims-toggle');
+  b.hidden = !n || p2.measuring;
+  const shown = state.scheme.showMeasures !== false;
+  b.innerHTML = `${shown ? 'Hide' : 'Show'}<span class="wide"> measurements</span> (${n})`;
+  b.title = shown ? 'Hide all measurements in this design' : 'Show all measurements in this design';
+  b.classList.toggle('on', !shown);
+}
+$('#measure2d-btn').onclick = () => setMeasuring2d(!p2.measuring);
+$('#dims-toggle').onclick = () => {
+  snapshot(); state.scheme.showMeasures = state.scheme.showMeasures === false; commit('measures');
+  toast(state.scheme.showMeasures ? 'Measurements shown' : 'Measurements hidden — saved with this design', 2500);
+};
 
 // room picker
 const sel = $('#room-select');
@@ -45,6 +67,7 @@ sel.onchange = () => chooseRoom(sel.value);
 function hint() {
   const h = $('#hint');
   if (view === '3d') { h.textContent = measuring ? 'Tap two points to measure' : 'Drag to orbit · pinch to zoom · two fingers to pan'; return; }
+  if (p2.measuring) { h.textContent = 'Tap two points to measure · tap × to remove one'; return; }
   if (p2.selected) h.textContent = 'Drag to move · drag the round handle to rotate';
   else h.textContent = state.scheme.pieces.length ? 'Tap a room to zoom · tap a piece to move it' : 'Tap a room, then + Add piece';
 }
@@ -59,7 +82,8 @@ onChange(kind => {
   lastCount = state.scheme.pieces.length;
   if (view3d) { if (kind === 'finish' || kind === 'load' || kind === 'undo') view3d.rebuildHouse(); view3d.rebuildFurniture(); }
   if (kind === 'load') { p2.select(null); chooseRoom(sel.value); }
-  meta(); hint();
+  if (kind === 'load' && p2.measuring) setMeasuring2d(false);
+  dimsToggle(); meta(); hint();
 });
 function meta() {
   $('#scheme-name').textContent = state.scheme.name + (state.dirty ? ' · unsaved' : '');
@@ -88,6 +112,7 @@ async function setView(v) {
   svg.style.visibility = v === '2d' ? 'visible' : 'hidden';
   $('#stage3d').hidden = v !== '3d';
   if (v === '3d') {
+    if (p2.measuring) setMeasuring2d(false);
     $('#inspector').hidden = true;
     if (!view3d) {
       toast('Loading 3D…', 0);
@@ -122,7 +147,7 @@ $('#measure-clear').onclick = () => view3d.clearMeasures();
 // keyboard (computer)
 addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select')) return;
-  if (e.key === 'Escape') { closeModal(); p2.select(null); return; }
+  if (e.key === 'Escape') { closeModal(); p2.select(null); if (p2.measuring) setMeasuring2d(false); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); return; }
   if (e.key === '3' && !e.metaKey) { setView(view === '3d' ? '2d' : '3d'); return; }
@@ -136,7 +161,7 @@ addEventListener('keydown', e => {
 addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 // go
-p2.redraw(); meta();
+p2.redraw(); meta(); dimsToggle();
 const hashRoom = location.hash.slice(1);
 chooseRoom(plan.rooms.some(r => r.id === hashRoom) ? hashRoom : '');
 hint();

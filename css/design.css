@@ -166,3 +166,15 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .types button.guessed { box-shadow: 0 0 0 3px var(--bg, #fff), 0 0 0 5px var(--accent, #9a7b3c); font-weight: 600; position: relative; }
 .types button.guessed::after { content: 'guessed'; position: absolute; top: -9px; right: 6px; font-size: 10px; line-height: 1;
   padding: 2px 5px; border-radius: 6px; background: var(--accent, #9a7b3c); color: #fff; font-weight: 600; }
+
+/* 2D saved measurements */
+.plan .dims { pointer-events: none; }
+.plan .mline { stroke: #b4452f; stroke-width: 0.055; stroke-linecap: round; }
+.plan .mdim.live .mline { stroke-dasharray: 0.25 0.15; }
+.plan .mtext { fill: #b4452f; text-anchor: middle; font-weight: 600; paint-order: stroke; stroke: var(--solid); stroke-width: 0.12; }
+.plan .mpt { fill: #b4452f; }
+.plan .mdel { fill: var(--solid); stroke: #b4452f; stroke-width: 0.06; pointer-events: all; cursor: pointer; }
+.plan.measuring { cursor: crosshair; }
+.plan .mdelx { fill: #b4452f; text-anchor: middle; font-weight: 700; pointer-events: none; }
+@media (max-width: 480px) { #dims-toggle .wide { display: none; } #dock2d { gap: 6px; } #dock2d .pill-btn { padding-left: 12px; padding-right: 12px; } }
+@media (max-width: 480px) { .dock > * { white-space: nowrap; } #dock2d .fab { padding-left: 14px; padding-right: 14px; } }

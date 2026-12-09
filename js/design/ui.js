@@ -235,12 +235,12 @@ export async function doSave() {
 
 // ─── schemes ───
 export async function schemesForm() {
-  openModal(`<h2>Schemes</h2><p>Loading…</p>`);
+  openModal(`<h2>Saved Designs</h2><p>Loading…</p>`);
   let list = [];
   try { list = await listSchemes(); } catch (e) { /* offline */ }
   const cur = state.scheme;
   openModal(`
-    <h2>Schemes</h2>
+    <h2>Saved Designs</h2>
     <label class="field"><span>This scheme's name</span><div class="row" style="margin:0"><input id="s-name" style="flex:1" value="${esc(cur.name)}">
       <button class="mini" id="s-rename">Rename</button></div></label>
     <div class="row"><button class="mini" id="s-new">New blank scheme</button><button class="mini" id="s-copy">Save a copy as…</button></div>

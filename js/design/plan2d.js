@@ -11,9 +11,9 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 export function createPlan(svg, plan, hooks) {
   const g = {};
-  for (const k of ['rooms', 'floor', 'fixed', 'walls', 'labels', 'pieces', 'overlay']) g[k] = el('g', { class: k }, svg);
+  for (const k of ['rooms', 'floor', 'fixed', 'walls', 'labels', 'pieces', 'dims', 'overlay']) g[k] = el('g', { class: k }, svg);
   const view = { cx: 0, cy: 0, k: 10 };                       // centre (plan ft) and pixels per foot
-  let selected = null, room = null;
+  let selected = null, room = null, measuring = false, mStart = null, mHover = null;
 
   // ─── static house ───
   const R = (b, cls, parent, extra = {}) => el('rect', { x: b.x0, y: -b.y1, width: b.x1 - b.x0, height: b.y1 - b.y0, class: cls, ...extra }, parent);
@@ -94,6 +94,66 @@ export function createPlan(svg, plan, hooks) {
     if (near.t !== null) dim(mx, y1, mx, near.t);
   }
 
+  // ─── saved measurements (per scheme): tap two points; shown or hidden as a set ───
+  // snap targets: wall / built-in / piece corners, so a dimension lands exactly on a face
+  function snapPoint(px, py, from) {
+    const tol = Math.max(0.25, 12 / view.k);
+    let best = null, bd = tol;
+    const try_ = (x, y) => { const d = Math.hypot(x - px, y - py); if (d < bd) { bd = d; best = [x, y]; } };
+    for (const w of [...plan.walls.filter(w => w.z0 < 0.1), ...plan.fireWall, ...plan.builtins.filter(b => b.z0 < 3)])
+      for (const x of [w.x0, w.x1]) for (const y of [w.y0, w.y1]) try_(x, y);
+    for (const q of state.scheme.pieces) for (const [x, y] of corners(q)) try_(x, y);
+    let [x, y] = best || [px, py];
+    if (!best) {                                         // slide onto a nearby wall face
+      for (const w of [...plan.walls.filter(w => w.z0 < 0.1), ...plan.fireWall]) {
+        if (y > w.y0 && y < w.y1) for (const fx of [w.x0, w.x1]) if (Math.abs(fx - x) < tol) { x = fx; break; }
+        if (x > w.x0 && x < w.x1) for (const fy of [w.y0, w.y1]) if (Math.abs(fy - y) < tol) { y = fy; break; }
+      }
+    }
+    if (from) {                                          // nearly level / plumb: make it exactly so
+      const dx = x - from[0], dy = y - from[1];
+      if (Math.abs(dy) < Math.abs(dx) * 0.06) y = from[1]; else if (Math.abs(dx) < Math.abs(dy) * 0.06) x = from[0];
+    }
+    return [Math.round(x * 96) / 96, Math.round(y * 96) / 96];
+  }
+  function dimSvg([ax, ay], [bx, by], parent, cls, id) {
+    const d = Math.hypot(bx - ax, by - ay); if (d < 0.02) return;
+    const grp = el('g', { class: 'mdim ' + cls, ...(id ? { 'data-mid': id } : {}) }, parent);
+    const tick = Math.max(0.18, 7 / view.k), ux = (bx - ax) / d, uy = (by - ay) / d, nx = -uy * tick, ny = ux * tick;
+    el('line', { x1: ax, y1: -ay, x2: bx, y2: -by, class: 'mline' }, grp);
+    for (const [x, y] of [[ax, ay], [bx, by]]) el('line', { x1: x - nx, y1: -(y - ny), x2: x + nx, y2: -(y + ny), class: 'mline' }, grp);
+    const fs = Math.max(0.45, 12 / view.k);
+    let ang = Math.atan2(-(by - ay), bx - ax) * 180 / Math.PI; if (ang > 90) ang -= 180; if (ang < -90) ang += 180;
+    const mx = (ax + bx) / 2, my = -(ay + by) / 2, off = fs * 0.45;
+    const t = el('text', { x: mx, y: my - off, class: 'mtext', transform: `rotate(${ang} ${mx} ${my})` }, grp);
+    t.textContent = fmtFtIn(d); t.style.fontSize = fs + 'px';
+    if (id && measuring) {
+      const r = Math.max(0.3, 9 / view.k);
+      el('circle', { cx: mx, cy: my, r, class: 'mdel', 'data-mdel': id }, grp);
+      const x = el('text', { x: mx, y: my + r * 0.42, class: 'mdelx' }, grp); x.textContent = '×'; x.style.fontSize = r * 1.6 + 'px';
+    }
+  }
+  function drawDims() {
+    g.dims.textContent = '';
+    const show = state.scheme.showMeasures !== false || measuring;
+    if (show) for (const m of state.scheme.measures || []) dimSvg([m.x1, m.y1], [m.x2, m.y2], g.dims, 'saved', m.id);
+    if (measuring && mStart) {
+      el('circle', { cx: mStart[0], cy: -mStart[1], r: Math.max(0.12, 4 / view.k), class: 'mpt' }, g.dims);
+      if (mHover) dimSvg(mStart, mHover, g.dims, 'live');
+    }
+  }
+  function setMeasuring(on) { measuring = on; mStart = mHover = null; if (on) select(null); svg.classList.toggle('measuring', on); drawDims(); }
+  function measureTap(px, py) {
+    if (!mStart) { mStart = snapPoint(px, py); mHover = null; drawDims(); hooks.onMeasure?.('Tap the second point'); return; }
+    const b = snapPoint(px, py, mStart);
+    if (Math.hypot(b[0] - mStart[0], b[1] - mStart[1]) < 0.05) return;
+    snapshot();
+    (state.scheme.measures ||= []).push({ id: 'm' + Date.now().toString(36), x1: mStart[0], y1: mStart[1], x2: b[0], y2: b[1] });
+    state.scheme.showMeasures = true;
+    mStart = mHover = null; commit('measures');
+    hooks.onMeasure?.('Tap two points to measure · tap × to remove one');
+  }
+
   // ─── view ───
   const insets = () => ({ top: (document.querySelector('.topbar')?.getBoundingClientRect().bottom || 100) + 8,
     bottom: 78 + (document.getElementById('inspector')?.hidden === false && innerWidth < 760 ? 150 : 0), side: innerWidth >= 760 && selected ? 340 : 12 });
@@ -104,6 +164,7 @@ export function createPlan(svg, plan, hooks) {
     const vx = view.cx - fx / view.k, vy = -view.cy - fy / view.k;
     svg.setAttribute('viewBox', `${vx} ${vy} ${W / view.k} ${H / view.k}`);
     if (selected) drawOverlay();
+    drawDims();
   }
   function fit([x0, y0, x1, y1], pad = 1.5) {
     const W = svg.clientWidth, H = svg.clientHeight, I = insets();
@@ -130,6 +191,10 @@ export function createPlan(svg, plan, hooks) {
       return;
     }
     const t = e.target, [px, py] = toPlan(e.clientX, e.clientY);
+    if (measuring) {
+      if (t.dataset?.mdel) { drag = { mode: 'mdel', id: t.dataset.mdel }; return; }
+      drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return;
+    }
     if (t.dataset?.handle === 'rot') { drag = { mode: 'rot', moved: false }; return; }
     const pg = t.closest?.('.piece');
     if (pg) {
@@ -141,6 +206,7 @@ export function createPlan(svg, plan, hooks) {
     drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false };
   });
   svg.addEventListener('pointermove', e => {
+    if (measuring && mStart && !drag) { const [px, py] = toPlan(e.clientX, e.clientY); mHover = snapPoint(px, py, mStart); drawDims(); }
     if (!pts.has(e.pointerId) || !drag) return;
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (drag.mode === 'pinch' && pts.size >= 2) {
@@ -175,6 +241,10 @@ export function createPlan(svg, plan, hooks) {
     pts.delete(e.pointerId);
     if (!drag) return;
     if (drag.mode === 'pinch') { if (pts.size === 0) drag = null; return; }
+    if (drag.mode === 'mdel') {
+      snapshot(); state.scheme.measures = (state.scheme.measures || []).filter(m => m.id !== drag.id); drag = null; commit('measures'); return;
+    }
+    if (drag.mode === 'pan' && !drag.moved && measuring) { const [px, py] = toPlan(e.clientX, e.clientY); drag = null; measureTap(px, py); return; }
     if (drag.mode === 'pan' && !drag.moved) {                    // a tap: pick a room, drop the selection
       const [px, py] = toPlan(e.clientX, e.clientY), r = roomAt(plan, px, py);
       select(null); if (r) hooks.onRoomTap?.(r);
@@ -198,7 +268,8 @@ export function createPlan(svg, plan, hooks) {
 
   addEventListener('resize', () => applyView());
   return {
-    redraw() { drawFloors(); drawPieces(); },
+    redraw() { drawFloors(); drawPieces(); drawDims(); },
+    setMeasuring, get measuring() { return measuring; },
     select, setRoom, fit, centre, applyView,
     get selected() { return selected; }, get room() { return room; }, get view() { return view; },
   };
