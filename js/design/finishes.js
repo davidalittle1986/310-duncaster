@@ -13,6 +13,7 @@ export const FLOORS = [
   { id: 'concrete', label: 'Concrete', color: '#a7a49e' },
 ];
 export const PAINTS = [
+  { id: 'alabaster', label: 'SW 7008 Alabaster', color: '#edeae0' },     // owner, 10 Dec 2026: every wall downstairs
   { id: 'warm_white', label: 'Warm white', color: '#f2eee6' },
   { id: 'bright_white', label: 'Bright white', color: '#f8f8f6' },
   { id: 'greige', label: 'Greige', color: '#d9d1c3' },
@@ -31,10 +32,13 @@ const DEFAULT_FLOOR = { bath2: 'tile_light', powder: 'oak_natural', porch: 'lime
 export function roomFinish(scheme, roomId) {
   const f = scheme.finishes?.[roomId] || {};
   const floor = f.floor || DEFAULT_FLOOR[roomId] || 'oak_natural';
-  const paint = f.paint || (roomId === 'garage' ? 'bright_white' : 'warm_white');
+  const paint = f.paint || (roomId === 'garage' ? 'bright_white' : 'alabaster');
   return {
     floor, paint,
     floorColor: f.floorColor || FLOOR[floor]?.color || '#c9a57a',
-    paintColor: f.paintColor || PAINT[paint]?.color || '#f2eee6',
+    paintColor: f.paintColor || PAINT[paint]?.color || '#edeae0',
   };
 }
+
+// the detailed model's wall layer when a scheme leaves a room alone: Alabaster, except the garage and porch
+export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : PAINT.alabaster.color);

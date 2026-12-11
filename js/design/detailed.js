@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
-import { PAINT } from './finishes.js';
+import { PAINT, modelPaint } from './finishes.js';
 
 const BASE = 'data/design/';
 const FT = 0.3048;
@@ -31,6 +31,22 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   };
   const intensity = Math.PI / lm.scale;               // stored = lighting × scale; Basic divides by π
   const layers = { floor: {}, paint: {} };
+  // textures and UVs for the two picture surfaces (the model carries no UVs for them)
+  let art = null, paper = null;
+  const artTex = () => (art ||= Object.assign(texLoader.load(BASE + 'frame_art.jpg', () => redraw?.()), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+  const paperTex = () => { if (!paper) { paper = texLoader.load(BASE + 'wallpaper_ewa.jpg', () => redraw?.());
+    paper.colorSpace = THREE.SRGBColorSpace; paper.wrapS = paper.wrapT = THREE.RepeatWrapping; paper.anisotropy = 8; } return paper; };
+  function planarUV(geo, fit) {
+    const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
+    geo.computeBoundingBox(); const b = geo.boundingBox;
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      if (fit) { uv[2 * i] = (b.max.z - z) / (b.max.z - b.min.z); uv[2 * i + 1] = (y - b.min.y) / (b.max.y - b.min.y); continue; }
+      const along = Math.abs(n.getX(i)) > Math.abs(n.getZ(i)) ? z : x;     // across the wall it faces
+      uv[2 * i] = along / 0.53; uv[2 * i + 1] = y / 0.589;                    // 53 cm roll, 58.9 cm repeat
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  }
 
   // name of the Blender object a mesh came from (multi-material objects load as a group of primitives)
   const owner = o => (lm.maps[o.name] ? o.name : (o.parent && lm.maps[o.parent.name] ? o.parent.name : null));
@@ -55,12 +71,20 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
         return new THREE.MeshStandardMaterial({ name: m.name, map: m.map, color: m.color, roughness: 0.8, metalness: 0,
           clippingPlanes: [clip] });
       }
+      if (name === 'FrameTV_Screen') {                // Frame TV in art mode: the owner's landscape, softly lit
+        return new THREE.MeshBasicMaterial({ name: 'FrameArt', map: artTex(), color: '#e9e6df', clippingPlanes: [clip] });
+      }
+      if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Sandstone: the paper over the baked lighting
+        return new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
+          lightMapIntensity: intensity, clippingPlanes: [clip] });
+      }
       if (!file) { m.clippingPlanes = [clip]; return m; }
       if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
       return new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, lightMap: lightmap(file),
         lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] });
     };
     o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+    if (name === 'FrameTV_Screen' || name === 'Wallpaper__dining') planarUV(o.geometry, name === 'FrameTV_Screen');
     const mm = /^(Floor|Paint)__(.+)$/.exec(name);
     if (mm) {
       o.visible = false;                               // shown only for rooms the scheme sets
@@ -93,7 +117,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
       }
     }
     for (const [rid, meshes] of Object.entries(layers.paint)) {
-      const f = fin[rid] || {}, col = f.paintColor || PAINT[f.paint]?.color;
+      const f = fin[rid] || {}, col = f.paintColor || PAINT[f.paint]?.color || modelPaint(rid);
       for (const o of meshes) {
         o.visible = !!col;
         if (col) { o.material.map = null; o.material.color.set(col); o.material.needsUpdate = true; }

@@ -4,18 +4,23 @@
   "Builtins": "Builtins.jpg",
   "Ceilings": "Ceilings.jpg",
   "Closet_Door": "Closet_Door.jpg",
-  "Firebox": "Firebox.jpg",
+  "Firebox_Detail": "Firebox_Detail.jpg",
+  "Fireplace_Surround": "Fireplace_Surround.jpg",
   "Floor2_Structure": "Floor2_Structure.jpg",
   "Floors_Slab": "Floors_Slab.jpg",
+  "FrameTV": "FrameTV.jpg",
   "FrontDoor_ArchFill": "FrontDoor_ArchFill.jpg",
   "GameRoom_Ceiling": "GameRoom_Ceiling.jpg",
   "GameRoom_Paint": "GameRoom_Paint.jpg",
   "Garage_Floor": "Garage_Floor.jpg",
   "GreatRoom_FireWall": "GreatRoom_FireWall.jpg",
+  "GreatRoom_NicheBases": "GreatRoom_NicheBases.jpg",
+  "Kitchen_RangeWall": "Kitchen_RangeWall.jpg",
   "Kitchen_SinkWall": "Kitchen_SinkWall.jpg",
   "Pool_Bubblers": "Pool_Bubblers.jpg",
   "Pool_Hardscape": "Pool_Hardscape.jpg",
   "Porte_Cochere": "Porte_Cochere.jpg",
+  "Range_Fillers": "Range_Fillers.jpg",
   "Slab": "Slab.jpg",
   "Stair_Body": "Stair_Body.jpg",
   "Stair_Ceiling": "Stair_Ceiling.jpg",
@@ -67,6 +72,7 @@
   "Paint__powder": "Paint__powder.jpg",
   "Paint__quarters": "Paint__quarters.jpg",
   "Paint__stair": "Paint__stair.jpg",
-  "Paint__storage": "Paint__storage.jpg"
+  "Paint__storage": "Paint__storage.jpg",
+  "Wallpaper__dining": "Wallpaper__dining.jpg"
  }
 }
