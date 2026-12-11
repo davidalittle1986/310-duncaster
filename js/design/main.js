@@ -33,7 +33,7 @@ const actions = {
 const p2 = createPlan(svg, plan, {
   onSelect: id => { inspector(plan, id, actions); hint(); },
   onEdit: () => {},
-  onRoomTap: r => { if (p2.room?.id !== r.id && ROOMS.some(q => q.id === r.id)) chooseRoom(r.id); },
+  onRoomTap: () => {},                                            // rooms are opened from the menu only, so taps never unlock furniture
   onMeasure: m => ($('#hint').textContent = m),
 });
 
@@ -77,7 +77,7 @@ function hint() {
   if (view === '3d') { h.textContent = measuring ? 'Tap two points to measure' : 'Drag to orbit · pinch to zoom · two fingers to pan'; return; }
   if (p2.measuring) { h.textContent = 'Tap two points to measure · tap × to remove one'; return; }
   if (p2.selected) h.textContent = 'Drag to move · drag the round handle to rotate';
-  else if (!p2.room) h.textContent = 'Drag to move around · tap a room to arrange its furniture';
+  else if (!p2.room) h.textContent = 'Drag to move around · pick a room above to arrange its furniture';
   else h.textContent = state.scheme.pieces.length ? 'Tap a piece to move it · + Add piece' : 'Tap + Add piece to start';
 }
 
