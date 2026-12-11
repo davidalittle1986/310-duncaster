@@ -33,7 +33,7 @@ const actions = {
 const p2 = createPlan(svg, plan, {
   onSelect: id => { inspector(plan, id, actions); hint(); },
   onEdit: () => {},
-  onRoomTap: r => { if (p2.room?.id !== r.id) chooseRoom(r.id); },
+  onRoomTap: r => { if (p2.room?.id !== r.id && ROOMS.some(q => q.id === r.id)) chooseRoom(r.id); },
   onMeasure: m => ($('#hint').textContent = m),
 });
 
@@ -41,7 +41,7 @@ const p2 = createPlan(svg, plan, {
 function setMeasuring2d(on) {
   p2.setMeasuring(on); $('#measure2d-btn').classList.toggle('on', on);
   $('#measure2d-btn').textContent = on ? 'Done measuring' : 'Measure';
-  $('#add-btn').hidden = on; $('#finish-btn').hidden = on;
+  $('#add-btn').hidden = on || !p2.room; $('#finish-btn').hidden = on;
   dimsToggle(); hint();
 }
 function dimsToggle() {
@@ -66,6 +66,7 @@ function chooseRoom(id) {
   const r = plan.rooms.find(q => q.id === id) || null;
   sel.value = r ? r.id : '';
   p2.setRoom(r);
+  $('#add-btn').hidden = !r || p2.measuring;                     // furniture is added / moved inside a room only
   if (view === '3d') view3d.frame(r);
   hint();
 }
@@ -76,7 +77,8 @@ function hint() {
   if (view === '3d') { h.textContent = measuring ? 'Tap two points to measure' : 'Drag to orbit · pinch to zoom · two fingers to pan'; return; }
   if (p2.measuring) { h.textContent = 'Tap two points to measure · tap × to remove one'; return; }
   if (p2.selected) h.textContent = 'Drag to move · drag the round handle to rotate';
-  else h.textContent = state.scheme.pieces.length ? 'Tap a room to zoom · tap a piece to move it' : 'Tap a room, then + Add piece';
+  else if (!p2.room) h.textContent = 'Drag to move around · tap a room to arrange its furniture';
+  else h.textContent = state.scheme.pieces.length ? 'Tap a piece to move it · + Add piece' : 'Tap + Add piece to start';
 }
 
 // ─── change handling ───
@@ -168,5 +170,5 @@ addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e
 // go
 p2.redraw(); meta(); dimsToggle();
 const hashRoom = location.hash.slice(1);
-chooseRoom(plan.rooms.some(r => r.id === hashRoom) ? hashRoom : '');
+chooseRoom(ROOMS.some(r => r.id === hashRoom) ? hashRoom : '');
 hint();

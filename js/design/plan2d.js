@@ -196,7 +196,7 @@ export function createPlan(svg, plan, hooks) {
       drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return;
     }
     if (t.dataset?.handle === 'rot') { drag = { mode: 'rot', moved: false }; return; }
-    const pg = t.closest?.('.piece');
+    const pg = room && t.closest?.('.piece');                     // whole floor: furniture is locked, drags pan the plan
     if (pg) {
       const p = state.scheme.pieces.find(q => q.id === pg.dataset.id);
       if (selected !== p.id) select(p.id);
@@ -259,6 +259,7 @@ export function createPlan(svg, plan, hooks) {
   function select(id) { selected = id; drawPieces(); hooks.onSelect?.(id); }
   function setRoom(r) {
     room = r;
+    if (!r && selected) select(null);
     for (const n of g.rooms.children) n.classList.toggle('sel', !!r && n.dataset.room === r.id);
     fit(r ? roomBounds(r) : plan.bounds, r ? 2.5 : 1);
   }
