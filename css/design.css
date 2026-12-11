@@ -189,3 +189,17 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .vchip button { border: 0; background: none; cursor: pointer; font-size: 0.8rem; height: 30px; padding: 0 4px 0 12px; color: var(--text); }
 .vchip button small { color: var(--muted); font-size: 0.7rem; margin-left: 4px; }
 .vchip .vx { padding: 0 10px 0 6px; color: var(--muted); font-size: 0.95rem; }
+
+/* sizes read off a product page */
+.sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.sizes button { min-height: 48px; padding: 6px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg);
+  cursor: pointer; font-size: 0.95rem; font-weight: 600; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.sizes button small { font-size: 0.72rem; font-weight: 400; color: var(--muted); }
+.sizes button.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+.sizes button.on small { color: rgba(255,255,255,0.85); }
+
+.hint-link { margin: 4px 0 0; }
+.linkish { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; font-size: 0.85rem; }
+.steps { padding-left: 20px; display: grid; gap: 10px; margin: 12px 0; font-size: 0.9rem; line-height: 1.4; }
+.bm-drag { display: inline-flex; align-items: center; text-decoration: none; cursor: grab; height: 34px; }
+.muted { color: var(--muted); font-size: 0.85rem; }

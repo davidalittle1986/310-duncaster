@@ -52,7 +52,15 @@ function dimsToggle() {
   b.innerHTML = `${shown ? 'Hide' : 'Show'}<span class="wide"> measurements</span> (${n})`;
   b.title = shown ? 'Hide all measurements in this design' : 'Show all measurements in this design';
   b.classList.toggle('on', !shown);
+  $('#dims-clear').hidden = !n || !p2.measuring;
+  $('#dims-clear').textContent = `Clear all (${n})`;
 }
+$('#dims-clear').onclick = () => {
+  const n = (state.scheme.measures || []).length;
+  if (!n) return;
+  snapshot(); state.scheme.measures = []; commit('measures');
+  toast(`Cleared ${n} measurement${n > 1 ? 's' : ''} — Undo brings them back`, 3000);
+};
 $('#measure2d-btn').onclick = () => setMeasuring2d(!p2.measuring);
 $('#dims-toggle').onclick = () => {
   snapshot(); state.scheme.showMeasures = state.scheme.showMeasures === false; commit('measures');
@@ -67,6 +75,7 @@ function chooseRoom(id) {
   const r = plan.rooms.find(q => q.id === id) || null;
   sel.value = r ? r.id : '';
   p2.setRoom(r);
+  if (r) localStorage.setItem('duncaster-room', r.id);
   drawViews();
   $('#add-btn').hidden = !r || p2.measuring;                     // furniture is added / moved inside a room only
   if (view === '3d') view3d.frame(r);
@@ -103,10 +112,21 @@ function meta() {
 }
 
 // ─── buttons ───
-$('#add-btn').onclick = () => pieceForm(null, () => {
-  const [x, y] = p2.centre();
-  return [Math.round(x * 4) / 4, Math.round(y * 4) / 4];
-});
+const placeHere = () => { const [x, y] = p2.centre(); return [Math.round(x * 4) / 4, Math.round(y * 4) / 4]; };
+$('#add-btn').onclick = () => pieceForm(null, placeHere);
+// arriving from the "Send to Duncaster" bookmark: #add=<what it read off the product page>
+function fromBookmark() {
+  const m = location.hash.match(/^#add=(.+)$/);
+  if (!m) return false;
+  history.replaceState(null, '', location.pathname + location.search);
+  let data; try { data = JSON.parse(decodeURIComponent(m[1])); } catch (e) { toast('Could not read that product page'); return true; }
+  if (!sel.value) chooseRoom(localStorage.getItem('duncaster-room') || 'great');
+  if (view !== '2d') setView('2d');
+  pieceForm(null, placeHere, data);
+  if (!data.sizes?.length) toast('No sizes found on that page — enter them below', 4000);
+  return true;
+}
+addEventListener('hashchange', fromBookmark);
 $('#finish-btn').onclick = () => finishesForm(plan, p2.room?.id || 'great', id => chooseRoom(id));
 $('#schemes-btn').onclick = () => schemesForm();
 $('#save-btn').onclick = () => doSave();
@@ -230,6 +250,6 @@ addEventListener('beforeunload', e => { if (state.dirty) { e.preventDefault(); e
 // go
 p2.redraw(); meta(); dimsToggle();
 const hashRoom = location.hash.slice(1);
-chooseRoom(ROOMS.some(r => r.id === hashRoom) ? hashRoom : '');
+if (!fromBookmark()) chooseRoom(ROOMS.some(r => r.id === hashRoom) ? hashRoom : '');
 hint();
 loadViews();

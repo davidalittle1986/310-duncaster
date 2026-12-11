@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="icon-180.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;1,400&family=Inter:wght@300;400;500;600&display=swap" />
-  <link rel="stylesheet" href="css/design.css?v=20261210195110" />
+  <link rel="stylesheet" href="css/design.css?v=20261210200327" />
   <script>
     document.documentElement.dataset.theme = 'light';
   </script>
@@ -21,15 +21,16 @@
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
         "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
-        "./js/design/catalog.js": "./js/design/catalog.js?v=20261210195110",
-        "./js/design/detailed.js": "./js/design/detailed.js?v=20261210195110",
-        "./js/design/finishes.js": "./js/design/finishes.js?v=20261210195110",
-        "./js/design/geom.js": "./js/design/geom.js?v=20261210195110",
-        "./js/design/main.js": "./js/design/main.js?v=20261210195110",
-        "./js/design/plan2d.js": "./js/design/plan2d.js?v=20261210195110",
-        "./js/design/store.js": "./js/design/store.js?v=20261210195110",
-        "./js/design/ui.js": "./js/design/ui.js?v=20261210195110",
-        "./js/design/view3d.js": "./js/design/view3d.js?v=20261210195110"
+        "./js/design/catalog.js": "./js/design/catalog.js?v=20261210200327",
+        "./js/design/detailed.js": "./js/design/detailed.js?v=20261210200327",
+        "./js/design/finishes.js": "./js/design/finishes.js?v=20261210200327",
+        "./js/design/geom.js": "./js/design/geom.js?v=20261210200327",
+        "./js/design/grab.js": "./js/design/grab.js?v=20261210200327",
+        "./js/design/main.js": "./js/design/main.js?v=20261210200327",
+        "./js/design/plan2d.js": "./js/design/plan2d.js?v=20261210200327",
+        "./js/design/store.js": "./js/design/store.js?v=20261210200327",
+        "./js/design/ui.js": "./js/design/ui.js?v=20261210200327",
+        "./js/design/view3d.js": "./js/design/view3d.js?v=20261210200327"
       }
     }
   </script>
@@ -75,6 +76,7 @@
       <button id="finish-btn" class="pill-btn" type="button">Finishes</button>
       <button id="measure2d-btn" class="pill-btn" type="button">Measure</button>
       <button id="dims-toggle" class="pill-btn" type="button" hidden>Hide measurements</button>
+      <button id="dims-clear" class="pill-btn" type="button" hidden>Clear all</button>
     </div>
     <!-- 3D tools -->
     <div class="dock" id="dock3d" hidden>
@@ -93,6 +95,6 @@
     <div id="modal" class="modal" hidden><div class="modal-card" id="modal-card"></div></div>
     <div id="toast" class="toast" hidden></div>
   </div>
-  <script type="module" src="js/design/main.js?v=20261210195110"></script>
+  <script type="module" src="js/design/main.js?v=20261210200327"></script>
 </body>
 </html>

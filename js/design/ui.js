@@ -59,8 +59,11 @@ export function guessType(text) {
 }
 
 // ─── add / edit piece ───
-export function pieceForm(existing, place) {
-  const p = existing ? { ...existing } : { type: 'sofa', name: '', url: '', w: 0, d: 0, h: 0, color: '', photo: '' };
+// from: what the "Send to Duncaster" bookmark read off a product page — { name, url, photo, sizes: [{ w, d, h, round, label }] }
+export function pieceForm(existing, place, from) {
+  const p = existing ? { ...existing } : { type: 'sofa', name: from?.name || '', url: from?.url || '', w: 0, d: 0, h: 0, color: '', photo: '' };
+  const sizes = (from?.sizes || []).filter(s => s.w > 0 && s.d > 0);
+  const inch = v => `${round(v)}"`;
   const t0 = TYPE[p.type];
   const groups = [...new Set(TYPES.map(t => t.group))];
   openModal(`
@@ -68,11 +71,13 @@ export function pieceForm(existing, place) {
     <label class="field"><span>Product link (optional)</span>
       <input id="f-url" type="url" inputmode="url" placeholder="https://www.potterybarn.com/products/…" value="${esc(p.url)}"></label>
     <label class="field"><span>Name</span><input id="f-name" placeholder="e.g. York slope-arm sofa" value="${esc(p.name)}"></label>
+    ${sizes.length ? `<div class="field"><span>Sizes on the product page</span><div class="sizes">${sizes.map((s, i) =>
+      `<button type="button" data-size="${i}">${s.round ? `${inch(s.w)} round` : `${inch(s.w)} × ${inch(s.d)}`}${s.h ? `<small>${inch(s.h)} high</small>` : ''}</button>`).join('')}</div></div>` : ''}
     <div class="field"><span>Type</span>
       ${groups.map(gr => `<div class="types" style="margin-bottom:6px">${TYPES.filter(t => t.group === gr).map(t =>
         `<button type="button" data-type="${t.id}" class="${t.id === p.type ? 'on' : ''}">${t.label}</button>`).join('')}</div>`).join('')}
     </div>
-    <div class="field"><span>Size from the product page — inches (or 7' 2", 213 cm)</span>
+    <div class="field"><span>${sizes.length ? 'Or a custom size' : 'Size from the product page'} — inches (or 7' 2", 213 cm)</span>
       <div class="dims">
         <input id="f-w" placeholder="Width ${t0.w}" value="${p.w ? round(p.w * 12) : ''}">
         <input id="f-d" placeholder="Depth ${t0.d}" value="${p.d ? round(p.d * 12) : ''}">
@@ -86,6 +91,7 @@ export function pieceForm(existing, place) {
         <input type="file" id="f-file" accept="image/*" hidden></div></div>
     <label class="field"><span>Colour</span><div class="row"><input type="color" id="f-color" value="${p.color || t0.color}" style="width:64px;padding:2px">
       <button type="button" class="mini" id="f-color-photo">Match photo</button></div></label>
+    ${existing ? '' : `<p class="hint-link"><button type="button" class="linkish" id="f-bm">Add from a store page in one tap — set up the bookmark</button></p>`}
     <p class="err" id="f-err"></p>
     <div class="btns"><button type="button" class="pill-btn" id="f-cancel">Cancel</button>
       <button type="button" class="pill-btn accent" id="f-ok">${existing ? 'Update' : 'Place it'}</button></div>`);
@@ -100,6 +106,13 @@ export function pieceForm(existing, place) {
     $('#f-z').placeholder = t.z; if (!colorTouched) $('#f-color').value = t.color; showZ();
   };
   card.querySelectorAll('[data-type]').forEach(b => b.onclick = () => { typeTouched = true; pickType(b, false); });
+  const pickSize = i => {
+    const s = sizes[i];
+    card.querySelectorAll('[data-size]').forEach(b => b.classList.toggle('on', +b.dataset.size === i));
+    $('#f-w').value = round(s.w); $('#f-d').value = round(s.d); $('#f-h').value = s.h ? round(s.h) : '';
+  };
+  card.querySelectorAll('[data-size]').forEach(b => b.onclick = () => pickSize(+b.dataset.size));
+  ['#f-w', '#f-d', '#f-h'].forEach(id => $(id).addEventListener('input', () => card.querySelectorAll('[data-size]').forEach(b => b.classList.remove('on'))));
   // guess the type from the link / name until the owner picks one themselves
   const guess = () => {
     if (typeTouched) return;
@@ -125,9 +138,16 @@ export function pieceForm(existing, place) {
       $('#f-err').textContent = 'No image on the clipboard. On the product page, press and hold the photo and choose Copy.'; }
     catch (e) { $('#f-err').textContent = 'This browser blocked clipboard reading — tap the box above to choose the photo instead.'; }
   };
+  if (from) {
+    if (sizes.length) pickSize(0);
+    guess();
+    // the listing's own photo, when the store lets the image be read
+    if (from.photo) fetch(from.photo).then(r => (r.ok ? r.blob() : null)).then(b => b && !photo && setPhoto(b)).catch(() => {});
+  }
   $('#f-photo-clear').onclick = () => { photo = ''; $('#f-photo-zone').textContent = 'Tap to choose a photo'; $('#f-photo-clear').hidden = true; };
   $('#f-color-photo').onclick = async () => { if (!photo) return; const c = await dominantColor(photo); if (c) { $('#f-color').value = c; colorTouched = true; } };
   $('#f-cancel').onclick = closeModal;
+  $('#f-bm')?.addEventListener('click', bookmarkHelp);
   $('#f-ok').onclick = () => {
     const t = TYPE[type], val = (id, def) => { const v = $(id).value.trim(); return v ? parseLen(v) : def; };
     const w = val('#f-w', t.w), d = val('#f-d', t.d), h = val('#f-h', t.h), z = val('#f-z', t.z);
@@ -268,4 +288,38 @@ export async function schemesForm() {
     if (!confirm(`Delete the saved design “${b.closest('.item').querySelector('b').textContent}” from every device?`)) return;
     try { await deleteScheme(b.dataset.del); toast('Deleted'); schemesForm(); } catch (e) { toast(e.message, 5000); }
   });
+}
+
+// ─── "Send to Duncaster" bookmark: set-up help.  The bookmark is js/design/grab.js, read fresh so it never goes stale ───
+export async function bookmarkHelp() {
+  let code;
+  try {
+    const src = await (await fetch(new URL('./grab.js', import.meta.url))).text();
+    code = 'javascript:' + encodeURIComponent(src.split('\n').map(l => l.replace(/^\s*\/\/.*$/, '').replace(/\s+\/\/ [^'"]*$/, '').trim()).filter(Boolean).join(' '));
+  } catch (e) { toast('Could not load the bookmark — check the connection', 4000); return; }
+  const phone = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 900);
+  openModal(`
+    <h2>Send to Duncaster</h2>
+    <p>A bookmark that reads a product page's sizes and opens <b>Add a piece</b> here with each size as a button. Works on any store. Set it up once in each browser.</p>
+    ${phone ? `
+    <ol class="steps">
+      <li><button type="button" class="pill-btn accent" id="bm-copy">Copy the bookmark code</button></li>
+      <li>In Safari, open any page, tap <b>Share</b> → <b>Add Bookmark</b>, name it <b>Send to Duncaster</b>, Save.</li>
+      <li>Open <b>Bookmarks</b>, tap <b>Edit</b>, tap the new bookmark, clear the address, and paste.</li>
+      <li>On a product page, open Bookmarks and tap <b>Send to Duncaster</b>.</li>
+    </ol>` : `
+    <ol class="steps">
+      <li>Show the bookmarks bar (<b>⌘⇧B</b> in Chrome, <b>⌘⇧B</b> in Safari's View menu; <b>Ctrl+Shift+B</b> on Windows).</li>
+      <li>Drag this button onto the bar: <a class="pill-btn accent bm-drag" href="#">Send to Duncaster</a></li>
+      <li>On a product page, click it in the bar.</li>
+    </ol>
+    <p class="muted">Can't drag? <button type="button" class="linkish" id="bm-copy">Copy the code</button>, add any bookmark and paste it in as the address.</p>`}
+    <div class="btns"><button type="button" class="pill-btn" id="bm-close">Done</button></div>`);
+  const drag = card.querySelector('.bm-drag');
+  if (drag) { drag.setAttribute('href', code); drag.onclick = e => { e.preventDefault(); toast('Drag it to the bookmarks bar — clicking here does nothing', 3000); }; }
+  $('#bm-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(code); toast('Copied — now paste it as the bookmark address', 3000); }
+    catch (e) { prompt('Copy this, then paste it as the bookmark address:', code); }
+  };
+  $('#bm-close').onclick = closeModal;
 }
