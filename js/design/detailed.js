@@ -42,7 +42,8 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
   const neutralLight = mat => { mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(
-    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.34, 1.32, 1.28);
+    '#include <aomap_fragment>', `float nl = 0.28 + 0.78 * dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722));
+    reflectedLight.indirectDiffuse = vec3(nl) * vec3(1.24, 1.22, 1.17);
     #include <aomap_fragment>`); };
     mat.customProgramCacheKey = () => 'neutral-light'; return mat; };
   function planarUV(geo, fit) {
@@ -56,6 +57,19 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
     }
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
+
+  const floorTex = {};
+  const floorMap = id => {
+    if (!floorTex[id] && floors[id]) {
+      const t = texLoader.load(BASE + `floors/${id}.jpg`, () => redraw?.());
+      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = floors[id].wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
+      t.repeat.setScalar(MODEL_TILE_FT / floors[id].tile);
+      if (floors[id].along !== 'Y') { t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; }   // older bakes ran along X
+      floorTex[id] = t;
+    }
+    return floorTex[id];
+  };
 
   // name of the Blender object a mesh came from (multi-material objects load as a group of primitives)
   // owner, 10 Dec 2026: just the house's footprint - no lawn or trees outside the lot's yard (the page's ground is grey)
@@ -95,6 +109,12 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, color: PAINT.alabaster.color,   // white, like the paint
           lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
       }
+      if (/^OakPale__/.test(m.name) && name === 'Stair_Treads' && file) {   // treads in the house's oak floor
+        const t = floorMap('oak_natural').clone(); t.needsUpdate = true; t.repeat.setScalar(2 / 5.2);
+        return new THREE.MeshBasicMaterial({ name: m.name, map: t, lightMap: lightmap(file), lightMapIntensity: intensity,
+          side: THREE.FrontSide, clippingPlanes: [clip] });
+      }
+      if (m.name === 'BlackMetal') return new THREE.MeshStandardMaterial({ name: m.name, color: '#141414', roughness: 0.55, metalness: 0.2, clippingPlanes: [clip] });
       if (/^fin_stone__/.test(m.name) && file) {       // Taj Mahal quartzite: a 2048 px slab image over the 2 m tile
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, map: tajTex(), color: new THREE.Color(1.1, 1.09, 1.07),
           lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
@@ -114,19 +134,6 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
       (layers[mm[1] === 'Floor' ? 'floor' : 'paint'][mm[2]] ||= []).push(o);
     }
   });
-
-  const floorTex = {};
-  const floorMap = id => {
-    if (!floorTex[id] && floors[id]) {
-      const t = texLoader.load(BASE + `floors/${id}.jpg`, () => redraw?.());
-      t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
-      t.wrapS = t.wrapT = floors[id].wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
-      t.repeat.setScalar(MODEL_TILE_FT / floors[id].tile);
-      if (floors[id].along !== 'Y') { t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; }   // older bakes ran along X
-      floorTex[id] = t;
-    }
-    return floorTex[id];
-  };
 
   // show the scheme's floor / paint choices; rooms left alone keep the model's own oak and plaster
   function applyFinishes(scheme) {
