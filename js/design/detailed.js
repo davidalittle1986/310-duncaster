@@ -102,8 +102,8 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
         return new THREE.MeshBasicMaterial({ name: 'FrameArt', map: artTex(), color: '#e9e6df', clippingPlanes: [clip] });
       }
       if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Sandstone: the paper over the baked lighting
-        return new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
-          lightMapIntensity: intensity, clippingPlanes: [clip] });
+        return neutralLight(new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
+          lightMapIntensity: intensity, clippingPlanes: [clip] }));   // off-white ground, no warm cast
       }
       if (/^(fin_paint|WhiteInterior)__/.test(m.name) && file && name !== 'Veranda_Roof') {   // trim, panel mouldings, plaster:
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, color: PAINT.alabaster.color,   // white, like the paint
