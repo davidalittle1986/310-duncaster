@@ -190,6 +190,15 @@ export async function deleteScheme(slug) {
   const l = localIndex(); delete l[slug]; localStorage.setItem(LOCAL, JSON.stringify(l));
 }
 
+// ─── saved views (shared, not per design: compare designs from the same spot) ───
+export async function listViews() {
+  if (!CLOUD) return [];
+  const v = (await cloud('GET', 'views')) || {};
+  return Object.entries(v).map(([id, x]) => ({ id, ...x })).sort((a, b) => (a.created || '').localeCompare(b.created || ''));
+}
+export const saveView = v => cloud('PUT', `views/${v.id}`, v);
+export const deleteView = id => cloud('DELETE', `views/${id}`);
+
 // shrink a pasted / chosen image to a ≤ 640 px JPEG data URL
 export function shrinkImage(blob, max = 640) {
   return new Promise((res, rej) => {

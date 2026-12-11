@@ -100,21 +100,34 @@ export function createView3d(host, plan) {
   }
 
   // ─── cameras ───
-  function frame(r, m = mode, animate = true) {
-    room = r; mode = m;
+  function setMode(m) {
+    mode = m;
     // near clip: far enough out in the overview that the oak (1/8" above the slab) never flickers through it
     camera.near = m === 'over' ? 1.0 : 0.15; camera.updateProjectionMatrix();
     clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed; detailed?.showRoof(m === 'eye');
-    const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
-    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
-    let pos, tgt;
-    if (m === 'over') { tgt = T(cx, cy, 1.5); pos = T(cx + span * 0.3, cy - span * 1.05, span * 1.25 + 9); controls.maxPolarAngle = Math.PI * 0.47; controls.minDistance = 4; }
-    else { tgt = T(cx, cy, 4.2); pos = T(cx, y0 + Math.min(2.5, (y1 - y0) * 0.15), 5.3); controls.maxPolarAngle = Math.PI * 0.62; controls.minDistance = 0.5; }
+    controls.maxPolarAngle = Math.PI * (m === 'over' ? 0.47 : 0.62); controls.minDistance = m === 'over' ? 4 : 0.5;
     controls.maxDistance = 220;
+  }
+  function flyTo(pos, tgt, animate = true) {
     if (!animate) { camera.position.copy(pos); controls.target.copy(tgt); controls.update(); dirty = true; return; }
     const p0 = camera.position.clone(), t0 = controls.target.clone(), t = performance.now();
     anim = now => { const k = Math.min(1, (now - t) / 650), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
       camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, tgt, e); controls.update(); if (k >= 1) anim = null; };
+  }
+  // a saved view: camera mode, position and target (three.js coordinates)
+  const getCam = () => ({ mode, pos: camera.position.toArray().map(v => +v.toFixed(3)), tgt: controls.target.toArray().map(v => +v.toFixed(3)) });
+  function setCam(v, animate = true) {
+    setMode(v.mode || 'over');
+    flyTo(new THREE.Vector3(...v.pos), new THREE.Vector3(...v.tgt), animate);
+  }
+  function frame(r, m = mode, animate = true) {
+    room = r; setMode(m);
+    const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
+    let pos, tgt;
+    if (m === 'over') { tgt = T(cx, cy, 1.5); pos = T(cx + span * 0.3, cy - span * 1.05, span * 1.25 + 9); }
+    else { tgt = T(cx, cy, 4.2); pos = T(cx, y0 + Math.min(2.5, (y1 - y0) * 0.15), 5.3); }
+    flyTo(pos, tgt, animate);
   }
 
   // ─── measure: tap two points ───
@@ -185,7 +198,8 @@ export function createView3d(host, plan) {
 
   return {
     hooks,
-    show(r, m) { running = true; size(); frame(r, m ?? mode, false); requestAnimationFrame(tick); },
+    show(r, m, cam) { running = true; size(); if (cam) setCam(cam, false); else frame(r, m ?? mode, false); requestAnimationFrame(tick); },
+    getCam, setCam,
     hide() { running = false; },
     frame, rebuildHouse: buildHouse, rebuildFurniture: buildFurniture,
     setMeasuring(on) { measuring = on; if (!on && dot) { meas.remove(dot); first = null; dot = null; } dirty = true; },

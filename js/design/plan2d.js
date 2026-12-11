@@ -272,6 +272,8 @@ export function createPlan(svg, plan, hooks) {
     redraw() { drawFloors(); drawPieces(); drawDims(); },
     setMeasuring, get measuring() { return measuring; },
     select, setRoom, fit, centre, applyView,
+    getView: () => ({ cx: +view.cx.toFixed(2), cy: +view.cy.toFixed(2), span: +(Math.min(svg.clientWidth, svg.clientHeight) / view.k).toFixed(2) }),
+    setView(v) { view.cx = v.cx; view.cy = v.cy; view.k = Math.min(svg.clientWidth, svg.clientHeight) / v.span; applyView(); },
     get selected() { return selected; }, get room() { return room; }, get view() { return view; },
   };
 }

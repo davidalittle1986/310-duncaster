@@ -1,6 +1,7 @@
 // 310 Duncaster — interior design planner: 2D plan <-> 3D room view, schemes saved to the repo.
 import { createPlan } from './plan2d.js';
-import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme } from './store.js';
+import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme, uid,
+  listViews, saveView, deleteView } from './store.js';
 import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal } from './ui.js';
 
 const $ = s => document.querySelector(s);
@@ -66,6 +67,7 @@ function chooseRoom(id) {
   const r = plan.rooms.find(q => q.id === id) || null;
   sel.value = r ? r.id : '';
   p2.setRoom(r);
+  drawViews();
   $('#add-btn').hidden = !r || p2.measuring;                     // furniture is added / moved inside a room only
   if (view === '3d') view3d.frame(r);
   hint();
@@ -112,7 +114,7 @@ $('#undo-btn').onclick = () => { if (!undo()) toast('Nothing to undo'); };
 
 // 2D <-> 3D
 let measuring = false;
-async function setView(v) {
+async function setView(v, cam) {
   view = v;
   document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $('#dock2d').hidden = v !== '2d'; $('#dock3d').hidden = v !== '3d';
@@ -133,7 +135,8 @@ async function setView(v) {
       };
       $('#toast').hidden = true;
     }
-    view3d.show(p2.room, view3d.mode);
+    view3d.show(p2.room, view3d.mode, cam);
+    syncCamSeg();
   } else {
     view3d?.hide(); setMeasuring(false); inspector(plan, p2.selected, actions); p2.applyView();
   }
@@ -143,6 +146,63 @@ document.querySelectorAll('#view-seg button').forEach(b => b.onclick = () => set
 document.querySelectorAll('#cam-seg button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#cam-seg button').forEach(x => x.classList.toggle('on', x === b));
   view3d.frame(p2.room, b.dataset.cam);
+});
+function syncCamSeg() { document.querySelectorAll('#cam-seg button').forEach(x => x.classList.toggle('on', x.dataset.cam === view3d.mode)); }
+
+// ─── saved views: a spot in a room (2D pan / zoom, or the 3D camera), shared on every device ───
+let views = [];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const roomViews = () => (sel.value ? views.filter(v => v.room === sel.value) : views);
+const roomName = id => ROOMS.find(r => r.id === id)?.name || 'Whole floor';
+function drawViews() {
+  const n = roomViews().length, b = $('#views-btn');
+  b.hidden = !n; b.textContent = `Views · ${n}`;
+  if (!n) $('#views-list').hidden = true; else if (!$('#views-list').hidden) fillViews();
+}
+function fillViews() {
+  $('#views-list').innerHTML = roomViews().map(v => `<span class="vchip"><button data-go="${esc(v.id)}">${esc(v.name)}`
+    + `<small>${sel.value ? '' : esc(roomName(v.room)) + ' · '}${v.view === '3d' ? (v.cam.mode === 'eye' ? 'eye level' : '3D') : '2D'}</small></button>`
+    + `<button class="vx" data-del="${esc(v.id)}" aria-label="Delete view">×</button></span>`).join('');
+}
+async function loadViews() { try { views = await listViews(); } catch (e) { /* offline: none */ } drawViews(); }
+$('#views-btn').onclick = async () => {
+  const l = $('#views-list'); l.hidden = !l.hidden;
+  if (!l.hidden) { fillViews(); await loadViews(); }                // fresh from the other devices
+};
+$('#views-list').onclick = async e => {
+  const go = e.target.closest('[data-go]'), del = e.target.closest('[data-del]');
+  if (del) {
+    const v = views.find(x => x.id === del.dataset.del);
+    if (!v || !confirm(`Delete the view “${v.name}” from every device?`)) return;
+    try { await deleteView(v.id); views = views.filter(x => x !== v); drawViews(); toast('View deleted'); } catch (err) { toast(err.message, 5000); }
+    return;
+  }
+  if (go) goToView(views.find(x => x.id === go.dataset.go));
+};
+async function goToView(v) {
+  if (!v) return;
+  $('#views-list').hidden = true;
+  if (sel.value !== v.room) chooseRoom(v.room);
+  if (v.view === '3d') {
+    if (view !== '3d') await setView('3d', v.cam);
+    else { view3d.setCam(v.cam); syncCamSeg(); }
+  } else {
+    if (view !== '2d') await setView('2d');
+    p2.setView(v.cam);
+  }
+  toast(v.name, 1500);
+}
+$('#saveview-btn').onclick = async () => {
+  if (view === '3d' && !view3d) return;
+  const name = prompt('Name this view', `${roomName(sel.value)} ${roomViews().length + 1}`);
+  if (!name || !name.trim()) return;
+  const v = { id: uid(), name: name.trim(), room: sel.value, view, cam: view === '3d' ? view3d.getCam() : p2.getView(),
+    created: new Date().toISOString() };
+  try { await saveView(v); views.push(v); drawViews(); toast(`Saved view “${v.name}” — under Views`); }
+  catch (err) { toast(err.message, 5000); }
+};
+document.addEventListener('pointerdown', e => {                    // tap elsewhere closes the list
+  if (!e.target.closest('.views-wrap')) $('#views-list').hidden = true;
 });
 function setMeasuring(on) {
   measuring = on; $('#measure-btn').classList.toggle('on', on); $('#measure-clear').hidden = !on;
@@ -172,3 +232,4 @@ p2.redraw(); meta(); dimsToggle();
 const hashRoom = location.hash.slice(1);
 chooseRoom(ROOMS.some(r => r.id === hashRoom) ? hashRoom : '');
 hint();
+loadViews();
