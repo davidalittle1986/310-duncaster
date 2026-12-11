@@ -3,7 +3,7 @@ import { TYPES, TYPE, WALL_HUNG } from './catalog.js';
 import { FLOORS, PAINTS, roomFinish } from './finishes.js';
 import { fmtFtIn, fmtIn, hits } from './geom.js';
 import { checkToken, state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
-  saveScheme, deleteScheme, token, setToken, slugify } from './store.js';
+  saveScheme, deleteScheme, token, setToken, slugify, CLOUD } from './store.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -226,9 +226,9 @@ export function tokenForm(after) {
 }
 
 export async function doSave() {
-  if (!token()) return tokenForm(doSave);
+  if (!CLOUD && !token()) return tokenForm(doSave);
   const btn = $('#save-btn'); btn.disabled = true;
-  try { await saveScheme(m => toast(m, 0)); toast(`Saved “${state.scheme.name}”. Others see it in about a minute.`); }
+  try { await saveScheme(m => toast(m, 0)); toast(CLOUD ? `Saved “${state.scheme.name}” — it's on every device now.` : `Saved “${state.scheme.name}”. Others see it in about a minute.`); }
   catch (e) { if (e.auth) { toast(e.message, 5000); tokenForm(doSave); } else toast(e.message, 6000); }
   finally { btn.disabled = false; }
 }
@@ -241,31 +241,31 @@ export async function schemesForm() {
   const cur = state.scheme;
   openModal(`
     <h2>Saved Designs</h2>
-    <label class="field"><span>This scheme's name</span><div class="row" style="margin:0"><input id="s-name" style="flex:1" value="${esc(cur.name)}">
+    <label class="field"><span>This design's name</span><div class="row" style="margin:0"><input id="s-name" style="flex:1" value="${esc(cur.name)}">
       <button class="mini" id="s-rename">Rename</button></div></label>
-    <div class="row"><button class="mini" id="s-new">New blank scheme</button><button class="mini" id="s-copy">Save a copy as…</button></div>
+    <div class="row"><button class="mini" id="s-new">New blank design</button><button class="mini" id="s-copy">Save a copy as…</button></div>
     <div class="field"><span>Saved</span><div class="list">${list.length ? list.map(s => `
       <div class="item ${s.slug === cur.slug ? 'on' : ''}" data-slug="${esc(s.slug)}"><div class="grow"><b>${esc(s.name)}</b>
         <small>${s.updated ? new Date(s.updated).toLocaleString() : 'not saved yet'}${s.pieces != null ? ` · ${s.pieces} pieces` : ''}</small></div>
         <button class="mini danger" data-del="${esc(s.slug)}" aria-label="Delete">✕</button></div>`).join('') : '<p>Nothing saved yet — press Save to keep this one.</p>'}</div></div>
-    ${state.dirty ? '<p style="color:var(--danger)">This scheme has unsaved changes.</p>' : ''}
-    <div class="btns"><button class="pill-btn" id="s-token">${token() ? 'GitHub token…' : 'Connect saving…'}</button><button class="pill-btn accent" id="s-done">Done</button></div>`);
+    ${state.dirty ? '<p style="color:var(--danger)">This design has unsaved changes.</p>' : ''}
+    <div class="btns">${CLOUD ? '' : `<button class="pill-btn" id="s-token">${token() ? 'GitHub token…' : 'Connect saving…'}</button>`}<button class="pill-btn accent" id="s-done">Done</button></div>`);
   $('#s-done').onclick = closeModal;
-  $('#s-token').onclick = () => tokenForm();
+  if ($('#s-token')) $('#s-token').onclick = () => tokenForm();
   $('#s-rename').onclick = () => { const n = $('#s-name').value.trim(); if (!n) return; snapshot(); cur.name = n; commit('meta'); toast('Renamed — press Save to keep it'); };
-  $('#s-new').onclick = () => { if (state.dirty && !confirm('Discard unsaved changes to this scheme?')) return;
-    const n = prompt('Name for the new scheme', 'Option B'); if (!n) return; load(blankScheme(n), { dirty: true }); closeModal(); };
+  $('#s-new').onclick = () => { if (state.dirty && !confirm('Discard unsaved changes to this design?')) return;
+    const n = prompt('Name for the new design', 'Option B'); if (!n) return; load(blankScheme(n), { dirty: true }); closeModal(); };
   $('#s-copy').onclick = () => { const n = prompt('Name for the copy', cur.name + ' (copy)'); if (!n) return;
     load({ ...JSON.parse(JSON.stringify(cur)), name: n, slug: slugify(n), updated: null }, { dirty: true }); closeModal(); toast('Copy made — press Save to keep it'); };
   card.querySelectorAll('.item[data-slug]').forEach(it => it.onclick = async e => {
     if (e.target.dataset.del) return;
-    if (state.dirty && !confirm('Discard unsaved changes to this scheme?')) return;
+    if (state.dirty && !confirm('Discard unsaved changes to this design?')) return;
     try { load(await readScheme(it.dataset.slug)); closeModal(); history.replaceState(null, '', `?scheme=${it.dataset.slug}`); }
     catch (err) { toast(err.message, 5000); }
   });
   card.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!token()) return tokenForm();
-    if (!confirm(`Delete the saved scheme “${b.closest('.item').querySelector('b').textContent}”? (GitHub keeps its history.)`)) return;
+    if (!CLOUD && !token()) return tokenForm();
+    if (!confirm(`Delete the saved design “${b.closest('.item').querySelector('b').textContent}” from every device?`)) return;
     try { await deleteScheme(b.dataset.del); toast('Deleted'); schemesForm(); } catch (e) { toast(e.message, 5000); }
   });
 }

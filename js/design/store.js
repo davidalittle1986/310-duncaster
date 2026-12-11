@@ -5,6 +5,28 @@ const PHOTO_DIR = 'data/design/photos';
 const API = `https://api.github.com/repos/${REPO.owner}/${REPO.name}/contents/`;
 const DRAFT = 'designDraft', LOCAL = 'designSchemes';
 
+// ─── shared save: one online database every phone / computer reads and writes, no sign-in ───
+// Firebase Realtime Database (REST). Designs live at <CLOUD>/duncaster/designs/<slug>, the list at /duncaster/index.
+// The house plan isn't private, so the database is open to anyone who has the site.
+export const CLOUD = 'https://duncaster-design-default-rtdb.firebaseio.com';
+const ROOT = 'duncaster';
+async function cloud(method, path, body) {
+  let r;
+  try {
+    r = await fetch(`${CLOUD}/${ROOT}/${path}.json`, { method, cache: 'no-store',
+      headers: body !== undefined ? { 'Content-Type': 'application/json' } : {},
+      body: body !== undefined ? JSON.stringify(body) : undefined });
+  } catch (e) { throw new Error('Could not reach the saved designs — check the connection and try again.'); }
+  if (!r.ok) throw new Error(`The saved designs answered ${r.status} — try again in a minute.`);
+  return r.json();
+}
+// the database drops empty lists and turns lists into numbered objects; put them back
+function tidy(sc) {
+  const list = v => (v ? Object.values(v) : []);
+  sc.pieces = list(sc.pieces); sc.measures = list(sc.measures); sc.finishes = sc.finishes || {};
+  return sc;
+}
+
 export const slugify = s => (s || 'scheme').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48) || 'scheme';
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -49,6 +71,10 @@ function localIndex() { try { return JSON.parse(localStorage.getItem(LOCAL) || '
 function rememberLocal(s) { const i = localIndex(); i[s.slug] = { name: s.name, updated: s.updated }; localStorage.setItem(LOCAL, JSON.stringify(i)); }
 
 export async function listSchemes() {
+  if (CLOUD) {
+    const idx = (await cloud('GET', 'index')) || {};
+    return Object.entries(idx).map(([slug, v]) => ({ slug, ...v })).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
+  }
   let index = {};
   try { const r = await fetch(`${DIR}/index.json?t=${Date.now()}`); if (r.ok) index = await r.json(); } catch (e) { /* none yet */ }
   const merged = { ...index };
@@ -56,7 +82,11 @@ export async function listSchemes() {
   return Object.entries(merged).map(([slug, v]) => ({ slug, ...v })).sort((a, b) => (b.updated || '').localeCompare(a.updated || ''));
 }
 export async function readScheme(slug) {
-  const tok = token();
+  if (CLOUD) {
+    const sc = await cloud('GET', `designs/${slug}`);
+    if (sc) return tidy(sc);
+  }
+  const tok = CLOUD ? '' : token();
   if (tok) {                                                   // fresh copy straight from the repo
     const r = await gh('GET', `${DIR}/${slug}.json`);
     if (r) return JSON.parse(decodeURIComponent(escape(atob(r.content.replace(/\n/g, '')))));
@@ -121,6 +151,17 @@ async function hash(s) {
 }
 
 export async function saveScheme(progress) {
+  if (CLOUD) {
+    const sc = state.scheme;
+    sc.slug = slugify(sc.name); sc.updated = new Date().toISOString();
+    progress?.('Saving…');
+    await cloud('PUT', `designs/${sc.slug}`, sc);
+    await cloud('PUT', `index/${sc.slug}`, { name: sc.name, updated: sc.updated, pieces: sc.pieces.length });
+    state.dirty = false;
+    try { localStorage.setItem(DRAFT, JSON.stringify(sc)); localStorage.setItem(DRAFT + 'Dirty', '0'); } catch (e) { /* ignore */ }
+    emit('saved');
+    return;
+  }
   if (!token()) { const e = new Error('No GitHub token on this device yet.'); e.auth = true; throw e; }
   const s = state.scheme;
   s.slug = slugify(s.name); s.updated = new Date().toISOString();
@@ -140,6 +181,7 @@ export async function saveScheme(progress) {
 }
 
 export async function deleteScheme(slug) {
+  if (CLOUD) { await cloud('DELETE', `index/${slug}`); await cloud('DELETE', `designs/${slug}`); return; }
   const cur = await gh('GET', `${DIR}/${slug}.json`);
   if (cur) await gh('DELETE', `${DIR}/${slug}.json`, { message: `Delete design scheme ${slug}`, sha: cur.sha, branch: REPO.branch });
   const idx = await gh('GET', `${DIR}/index.json`);

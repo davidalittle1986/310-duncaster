@@ -14,7 +14,14 @@ let view3d = null, view = '2d';
 const want = new URLSearchParams(location.search).get('scheme');
 let start = null;
 if (want) try { start = await readScheme(want); } catch (e) { toast(e.message, 5000); }
-if (!start) start = restoreDraft();
+if (!start) {
+  start = restoreDraft();
+  // a draft this device never changed may be older than what another device saved since: take the newer one
+  if (start && !state.dirty && start.slug) try {
+    const e = (await listSchemes()).find(x => x.slug === start.slug);
+    if (e && (e.updated || '') > (start.updated || '')) start = await readScheme(start.slug);
+  } catch (e) { /* offline: keep the draft */ }
+}
 if (!start) try { const l = await listSchemes(); if (l[0]) start = await readScheme(l[0].slug); } catch (e) { /* none */ }
 state.scheme = start || blankScheme('Option A');
 
@@ -53,7 +60,7 @@ $('#dims-toggle').onclick = () => {
 
 // room picker
 const sel = $('#room-select');
-const ROOMS = plan.rooms.filter(r => !['stair', 'entry'].includes(r.id));
+const ROOMS = ['great', 'kitchen', 'dining', 'game', 'veranda'].map(id => plan.rooms.find(r => r.id === id)).filter(Boolean);
 sel.innerHTML = `<option value="">Whole floor</option>` + ROOMS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
 function chooseRoom(id) {
   const r = plan.rooms.find(q => q.id === id) || null;
@@ -100,8 +107,6 @@ $('#finish-btn').onclick = () => finishesForm(plan, p2.room?.id || 'great', id =
 $('#schemes-btn').onclick = () => schemesForm();
 $('#save-btn').onclick = () => doSave();
 $('#undo-btn').onclick = () => { if (!undo()) toast('Nothing to undo'); };
-$('#theme-btn').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  document.documentElement.dataset.theme = t; try { localStorage.setItem('designTheme', t); } catch (e) { /* ignore */ } };
 
 // 2D <-> 3D
 let measuring = false;
