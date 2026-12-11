@@ -40,7 +40,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
     const name = key || o.parent?.name || o.name;
     const conv = m => {
       if (/PoolWater/i.test(m.name) || /^Pool_Water/.test(name)) {   // the pool: clear turquoise over the baked pebble finish
-        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#46b4cf', transparent: true, opacity: 0.55,
+        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#12b8e0', emissive: '#0b6f8c', emissiveIntensity: 0.45, transparent: true, opacity: 0.86,
           roughness: 0.06, metalness: 0, envMapIntensity: 1.4, depthWrite: false, clippingPlanes: [clip] });
       }
       if (/^fin_brass/.test(m.name)) {                // lacquered brass: lit live (thin parts bake badly), shiny
@@ -50,6 +50,10 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
       if (m.transmission > 0 || /glass/i.test(m.name)) {
         return new THREE.MeshStandardMaterial({ color: '#cfe0e8', transparent: true, opacity: 0.18, roughness: 0.05,
           metalness: 0, depthWrite: false, clippingPlanes: [clip] });
+      }
+      if (/^Yard_Plants/.test(name)) {                // small leaves and blooms: lit live (they bake too coarse)
+        return new THREE.MeshStandardMaterial({ name: m.name, map: m.map, color: m.color, roughness: 0.8, metalness: 0,
+          clippingPlanes: [clip] });
       }
       if (!file) { m.clippingPlanes = [clip]; return m; }
       if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
