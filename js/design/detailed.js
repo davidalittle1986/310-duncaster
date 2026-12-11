@@ -36,6 +36,15 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   const artTex = () => (art ||= Object.assign(texLoader.load(BASE + 'frame_art.jpg', () => redraw?.()), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
   const paperTex = () => { if (!paper) { paper = texLoader.load(BASE + 'wallpaper_ewa.jpg', () => redraw?.());
     paper.colorSpace = THREE.SRGBColorSpace; paper.wrapS = paper.wrapT = THREE.RepeatWrapping; paper.anisotropy = 8; } return paper; };
+  let taj = null;
+  const tajTex = () => { if (!taj) { taj = texLoader.load(BASE + 'taj_mahal.jpg', () => redraw?.()); taj.flipY = false;
+    taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.MirroredRepeatWrapping; taj.anisotropy = 8; } return taj; };
+  // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
+  // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
+  const neutralLight = mat => { mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(
+    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * 1.2;
+    #include <aomap_fragment>`); };
+    mat.customProgramCacheKey = () => 'neutral-light'; return mat; };
   function planarUV(geo, fit) {
     const p = geo.attributes.position, n = geo.attributes.normal, uv = new Float32Array(p.count * 2);
     geo.computeBoundingBox(); const b = geo.boundingBox;
@@ -49,6 +58,10 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   }
 
   // name of the Blender object a mesh came from (multi-material objects load as a group of primitives)
+  // owner, 10 Dec 2026: just the house's footprint - no lawn or trees outside the lot's yard (the page's ground is grey)
+  const hidden = [];
+  root.traverse(o => { if (/^(Ground|Treeline_\d+|Oak_)/.test(o.name)) hidden.push(o); });
+  hidden.forEach(o => o.removeFromParent());
   const owner = o => (lm.maps[o.name] ? o.name : (o.parent && lm.maps[o.parent.name] ? o.parent.name : null));
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -78,6 +91,10 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
         return new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
           lightMapIntensity: intensity, clippingPlanes: [clip] });
       }
+      if (/^fin_stone__/.test(m.name) && file) {       // Taj Mahal quartzite: a 2048 px slab image over the 2 m tile
+        return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, map: tajTex(), color: new THREE.Color(1.1, 1.09, 1.07),
+          lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
+      }
       if (!file) { m.clippingPlanes = [clip]; return m; }
       if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
       return new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, lightMap: lightmap(file),
@@ -89,6 +106,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
     if (mm) {
       o.visible = false;                               // shown only for rooms the scheme sets
       o.material = o.material.clone(); o.userData.baseMap = o.material.map;
+      if (mm[1] === 'Paint') neutralLight(o.material);
       (layers[mm[1] === 'Floor' ? 'floor' : 'paint'][mm[2]] ||= []).push(o);
     }
   });

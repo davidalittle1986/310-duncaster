@@ -145,7 +145,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .toast { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 110px); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 12px; font-size: 0.85rem; z-index: 20;
   max-width: 90vw; text-align: center; }
-.measure-label { background: var(--accent); color: #fff; font-size: 12px; font-weight: 600; padding: 2px 6px;
+.measure-label { background: #111; color: #fff; font-size: 12px; font-weight: 600; padding: 2px 6px;
   border-radius: 6px; white-space: nowrap; }
 .room3d-label { color: var(--muted); font-family: 'Playfair Display', serif; font-size: 13px; }
 
@@ -169,10 +169,10 @@ button, select, input, textarea { font: inherit; color: inherit; }
 
 /* 2D saved measurements */
 .plan .dims { pointer-events: none; }
-.plan .mline { stroke: #b4452f; stroke-width: 0.055; stroke-linecap: round; }
+.plan .mline { stroke: #111; stroke-width: 0.11; stroke-linecap: round; }
 .plan .mdim.live .mline { stroke-dasharray: 0.25 0.15; }
-.plan .mtext { fill: #b4452f; text-anchor: middle; font-weight: 600; paint-order: stroke; stroke: var(--solid); stroke-width: 0.12; }
-.plan .mpt { fill: #b4452f; }
+.plan .mtext { fill: #111; text-anchor: middle; font-weight: 600; paint-order: stroke; stroke: var(--solid); stroke-width: 0.12; }
+.plan .mpt { fill: #111; }
 .plan .mdel { fill: var(--solid); stroke: #b4452f; stroke-width: 0.06; pointer-events: all; cursor: pointer; }
 .plan.measuring { cursor: crosshair; }
 .plan .mdelx { fill: #b4452f; text-anchor: middle; font-weight: 700; pointer-events: none; }

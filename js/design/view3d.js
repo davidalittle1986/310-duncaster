@@ -1,6 +1,9 @@
 // 3D room view (three.js).  Plan (x, y, z) ft -> three (x, z, −y); a piece's rot (clockwise on the plan) is −rot about +y.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { shape3d, mat } from './catalog.js';
@@ -46,7 +49,7 @@ export function createView3d(host, plan) {
   const wallMat = c => mat(c, { roughness: 0.92, clippingPlanes: [clip] });
 
   // ground: grass outside, slab under the house
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#b9b8a4', { roughness: 1 }));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#a7a7a5', { roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(34, -0.02, -38); scene.add(ground);
 
   let detailed = null;
@@ -133,8 +136,30 @@ export function createView3d(host, plan) {
   // ─── measure: tap two points ───
   let measuring = false, first = null, dot = null;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  const dotGeo = new THREE.SphereGeometry(0.09, 16, 12), dotMat = new THREE.MeshBasicMaterial({ color: '#9c7a3c', depthTest: false });
-  const lineMat = new THREE.LineBasicMaterial({ color: '#9c7a3c', depthTest: false });
+  // owner, 10 Dec 2026: a thick black line, and a live line trailing the pointer from the first point
+  const dotGeo = new THREE.SphereGeometry(0.09, 16, 12), dotMat = new THREE.MeshBasicMaterial({ color: '#111111', depthTest: false });
+  const lineMat = new LineMaterial({ color: 0x111111, linewidth: 4, depthTest: false });
+  const liveMat = new LineMaterial({ color: 0x111111, linewidth: 3, dashed: true, dashSize: 0.35, gapSize: 0.2, depthTest: false });
+  const fatLine = (a, b, m) => { const l = new Line2(new LineGeometry().setPositions([a.x, a.y, a.z, b.x, b.y, b.z]), m);
+    l.computeLineDistances(); l.renderOrder = 10; return l; };
+  let live = null, liveLab = null, moveQueued = null;
+  function clearLive() { if (live) { meas.remove(live); live.geometry.dispose(); live = null; }
+    if (liveLab) { liveLab.element.remove(); meas.remove(liveLab); liveLab = null; } }
+  renderer.domElement.addEventListener('pointermove', e => {
+    if (!measuring || !first || (e.buttons && e.pointerType === 'mouse')) return;
+    if (moveQueued) { moveQueued = e; return; }
+    moveQueued = e;
+    requestAnimationFrame(() => {
+      const ev = moveQueued; moveQueued = null;
+      if (!first) return;
+      const p = pick(ev); if (!p) return;
+      clearLive();
+      live = fatLine(first, p, liveMat); meas.add(live);
+      const el = document.createElement('div'); el.className = 'measure-label live'; el.textContent = fmtFtIn(first.distanceTo(p));
+      liveLab = new CSS2DObject(el); liveLab.position.copy(first.clone().add(p).multiplyScalar(0.5)); meas.add(liveLab);
+      dirty = true;
+    });
+  });
   function pick(ev) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -153,9 +178,10 @@ export function createView3d(host, plan) {
     if (!measuring || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
     const p = pick(e); if (!p) return;
     const d = new THREE.Mesh(dotGeo, dotMat); d.position.copy(p); d.renderOrder = 10; meas.add(d);
-    if (!first) { first = p; dot = d; hooks.onMeasure?.('Tap the second point'); }
+    if (!first) { first = p; dot = d; hooks.onMeasure?.('Move to the second point and tap to finish'); }
     else {
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([first, p]), lineMat); line.renderOrder = 10; meas.add(line);
+      clearLive();
+      meas.add(fatLine(first, p, lineMat));
       const el = document.createElement('div'); el.className = 'measure-label';
       const dist = first.distanceTo(p), dh = Math.hypot(p.x - first.x, p.z - first.z), dv = Math.abs(p.y - first.y);
       el.textContent = fmtFtIn(dist) + (dh > 0.05 && dv > 0.05 ? `  (↔ ${fmtFtIn(dh)}, ↕ ${fmtFtIn(dv)})` : '');
@@ -164,7 +190,7 @@ export function createView3d(host, plan) {
     }
     dirty = true;
   });
-  function clearMeasures() { meas.traverse(o => { if (o.isCSS2DObject) o.element.remove(); }); meas.clear(); first = null; dirty = true; }
+  function clearMeasures() { live = liveLab = null; meas.traverse(o => { if (o.isCSS2DObject) o.element.remove(); }); meas.clear(); first = null; dirty = true; }
 
   // ─── loop ───
   const hooks = {};
@@ -185,10 +211,10 @@ export function createView3d(host, plan) {
   // swap the quick box house for the full model when it arrives
   loadDetailed({ clip, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
     detailed = d;
-    house.visible = false; ceilings.visible = false; ground.visible = false;
+    house.visible = false; ceilings.visible = false; ground.position.y = -0.05;
     scene.add(d.root); d.applyFinishes(state.scheme); d.showRoof(mode === 'eye');
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;   // the renders: AgX, +0.6 EV
-    scene.background = new THREE.Color('#dfe6ea');
+    scene.background = new THREE.Color('#e4e4e2');
     // live light for what isn't baked (frames, rails, trees, furniture): soft room reflections + a warm sun
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
