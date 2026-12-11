@@ -181,7 +181,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 
 /* ─── saved views ─── */
 .bar-views { align-items: flex-start; }
-.views-wrap { position: relative; }
+.views-wrap { position: relative; display: flex; gap: 6px; align-items: flex-start; }
 .pill-btn.views-bubble { height: 30px; padding: 0 12px; font-size: 0.78rem; }
 .views-list { position: absolute; top: 36px; left: 0; width: max-content; max-width: min(340px, 86vw); background: var(--solid);
   border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); padding: 8px; display: flex; flex-wrap: wrap; gap: 6px; }
@@ -203,3 +203,18 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .steps { padding-left: 20px; display: grid; gap: 10px; margin: 12px 0; font-size: 0.9rem; line-height: 1.4; }
 .bm-drag { display: inline-flex; align-items: center; text-decoration: none; cursor: grab; height: 34px; }
 .muted { color: var(--muted); font-size: 0.85rem; }
+
+/* furniture overview (owner, 10 Dec 2026): every piece in the design, with links */
+.furn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.furn-head h2 { font-family: 'Playfair Display', serif; font-weight: 400; font-size: 1.3rem; }
+.furn-head small { color: var(--muted); font-size: 0.8rem; }
+.furn-room { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.furn-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 8px 0;
+  border-top: 1px solid var(--border); }
+.furn-item img, .furn-item .nophoto { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: #fff; border: 1px solid var(--border); }
+.furn-item .nophoto { display: block; }
+.furn-item b { display: block; font-weight: 600; font-size: 0.92rem; }
+.furn-item span { color: var(--muted); font-size: 0.78rem; }
+.furn-item a.go { color: var(--accent); font-size: 0.82rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.furn-qty { display: inline-block; min-width: 22px; text-align: center; background: var(--text); color: var(--bg); border-radius: 11px;
+  font-size: 0.72rem; font-weight: 600; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }

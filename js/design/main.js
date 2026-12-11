@@ -1,8 +1,9 @@
 // 310 Duncaster — interior design planner: 2D plan <-> 3D room view, schemes saved to the repo.
 import { createPlan } from './plan2d.js';
+import { roomAt } from './geom.js';
 import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme, uid,
   listViews, saveView, deleteView } from './store.js';
-import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal } from './ui.js';
+import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal, furnitureOverview } from './ui.js';
 
 const $ = s => document.querySelector(s);
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -253,3 +254,5 @@ const hashRoom = location.hash.slice(1);
 if (!fromBookmark()) chooseRoom(ROOMS.some(r => r.id === hashRoom) ? hashRoom : '');
 hint();
 loadViews();
+
+$('#furn-btn').onclick = () => furnitureOverview(state.scheme, plan, roomAt);

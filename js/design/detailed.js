@@ -42,7 +42,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
   const neutralLight = mat => { mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(
-    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * 1.2;
+    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.22, 1.2, 1.15);
     #include <aomap_fragment>`); };
     mat.customProgramCacheKey = () => 'neutral-light'; return mat; };
   function planarUV(geo, fit) {

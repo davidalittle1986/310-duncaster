@@ -283,10 +283,200 @@ function edison(p) {
   return g;
 }
 
+// ─── owner's furniture, modelled from the makers' product photos (owner, 10 Dec 2026) ───
+const IN = 1 / 12;
+const canvasTex = (size, draw, rep = 1) => { const c = document.createElement('canvas'); c.width = c.height = size;
+  draw(c.getContext('2d'), size); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rep, rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+const texCache = {};
+function fabric(kind, base) {                            // 'boucle' | 'linen' | 'weave', tinted by base colour
+  const k = kind + base; if (texCache[k]) return texCache[k];
+  const t = canvasTex(256, (x, n) => {
+    x.fillStyle = base; x.fillRect(0, 0, n, n);
+    if (kind === 'boucle') for (let i = 0; i < 2600; i++) { const r = 1 + Math.random() * 2.2, l = Math.random();
+      x.fillStyle = l < 0.5 ? 'rgba(255,255,255,0.22)' : 'rgba(90,80,65,0.16)'; x.beginPath();
+      x.arc(Math.random() * n, Math.random() * n, r, 0, 7); x.fill(); }
+    else if (kind === 'linen') { for (let i = 0; i < n; i += 2) { x.fillStyle = `rgba(${i % 4 ? '255,255,255' : '80,70,55'},0.07)`;
+      x.fillRect(0, i, n, 1); x.fillRect(i, 0, 1, n); }
+      for (let i = 0; i < 400; i++) { x.fillStyle = 'rgba(90,80,60,0.12)'; x.fillRect(Math.random() * n, Math.random() * n, 2 + Math.random() * 10, 1); } }
+    else for (let y = 0; y < n; y += 3) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '120,105,85'},${0.08 + Math.random() * 0.12})`;
+      x.fillRect(0, y, n, 2); }
+  }, kind === 'weave' ? 1 : 3);
+  return (texCache[k] = t);
+}
+const fabricMat = (kind, base, rough = 0.95) => new THREE.MeshStandardMaterial({ map: fabric(kind, base), roughness: rough });
+function woodMat(tint, rough = 0.6) {                    // the worn-oak photo texture, tinted
+  const t = edisonOak().clone(); t.needsUpdate = true;
+  return new THREE.MeshStandardMaterial({ map: t, color: tint, roughness: rough });
+}
+const solid = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.6, ...o });
+function put(g, geo, m, x, y, z, uvAlong) { const o = new THREE.Mesh(uvAlong ? woodUV(geo, uvAlong === true ? 'x' : uvAlong) : geo, m);
+  o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; }
+const rbox = (w, h, d, r = 0.05, seg = 3) => new RoundedBoxGeometry(w, h, d, seg, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3));
+const taperLeg = (r0, r1, h, seg = 12) => new THREE.CylinderGeometry(r0, r1, h, seg);
+
+// Remmy chair: a curved tub - rounded arms flowing into the back - over a deep seat cushion, short tapered legs
+function remmy(p) {
+  const g = new THREE.Group(), W = p.w, D = p.d, H = p.h, legH = 3.5 * IN, armT = 6 * IN;
+  const fab = fabricMat('boucle', '#ddd5c8'), wood = solid('#5a3d28', { roughness: 0.5 });
+  const sh = new THREE.Shape(), r = W / 2;                           // plan outline: half-round back, straight sides
+  const cz = -D / 2 + r;
+  sh.moveTo(-r, D / 2 - 2 * IN); sh.lineTo(-r, cz); sh.absarc(0, cz, r, Math.PI, 0, true); sh.lineTo(r, D / 2 - 2 * IN);
+  sh.lineTo(r - armT, D / 2 - 2 * IN); sh.lineTo(r - armT, cz); sh.absarc(0, cz, r - armT, 0, Math.PI, false); sh.lineTo(-r + armT, D / 2 - 2 * IN);
+  const shellH = Math.min(H, 30 * IN) - legH - 4 * IN;
+  const shell = new THREE.ExtrudeGeometry(sh, { depth: shellH, bevelEnabled: true, bevelThickness: 3 * IN, bevelSize: 2.6 * IN, bevelSegments: 8, curveSegments: 48 });
+  shell.rotateX(Math.PI / 2); shell.translate(0, legH + shellH, 0);          // shape y -> +z (front), extrusion -> up
+
+  const m = new THREE.Mesh(shell, fab); m.castShadow = true; g.add(m);
+  put(g, rbox(W - 2 * armT + 1 * IN, 9 * IN, D - 6 * IN, 2.5 * IN), fab, 0, legH + 4.5 * IN, 1.5 * IN);          // base
+  put(g, rbox(W - 2 * armT, 6 * IN, D - r * 0.6 - 3 * IN, 2.5 * IN), fab, 0, legH + 12 * IN, 2.5 * IN);           // seat cushion
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    put(g, taperLeg(0.8 * IN, 0.55 * IN, legH), wood, sx * (W / 2 - 3 * IN), legH / 2, sz * (D / 2 - 4 * IN)).rotation.z = sx * 0.12;
+  return g;
+}
+
+// Camden coffee table: a waterfall loop of solid wood - top, rounded ends and a base rail - open through the middle
+function camden(p) {
+  const g = new THREE.Group(), W = p.w, D = p.d, H = p.h, t = 2 * IN, R = 4 * IN;
+  const outer = new THREE.Shape(), rr = (s, x0, y0, x1, y1, r) => { s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r);
+    s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r, y1); s.lineTo(x0 + r, y1); s.quadraticCurveTo(x0, y1, x0, y1 - r);
+    s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0); };
+  rr(outer, -W / 2, 0, W / 2, H, R);
+  const hole = new THREE.Path(); rr(hole, -W / 2 + t, t, W / 2 - t, H - t, R - t); outer.holes.push(hole);
+  const geo = new THREE.ExtrudeGeometry(outer, { depth: D, bevelEnabled: true, bevelThickness: 0.3 * IN, bevelSize: 0.3 * IN, bevelSegments: 2, curveSegments: 16 });
+  geo.translate(0, 0, -D / 2); geo.computeVertexNormals();
+  put(g, geo, woodMat('#b08055', 0.55), 0, 0, 0, true);
+  return g;
+}
+
+// Pearce square-arm sofa: tailored track arms, two seat and two back cushions on a plinth, small dark feet
+function pearce(p) {
+  const g = new THREE.Group(), W = p.w, D = p.d, H = p.h, foot = 2 * IN, arm = 6 * IN, armH = 24 * IN, seatH = 19 * IN;
+  const fab = fabricMat('linen', '#d8d1c5'), wood = solid('#3a2a20', { roughness: 0.5 });
+  put(g, rbox(W - 2 * arm, seatH - 5 * IN - foot, D - 3 * IN, 1 * IN), fab, 0, foot + (seatH - 5 * IN - foot) / 2, 1.5 * IN);  // base
+  put(g, rbox(W - 2 * arm, H - foot, 8 * IN, 1.5 * IN), fab, 0, foot + (H - foot) / 2 - 2 * IN, -D / 2 + 4 * IN);        // back frame
+  for (const sx of [-1, 1]) put(g, rbox(arm, armH - foot, D, 1.5 * IN), fab, sx * (W / 2 - arm / 2), foot + (armH - foot) / 2, 0);
+  const cw = (W - 2 * arm) / 2;
+  for (const k of [-0.5, 0.5]) {
+    put(g, rbox(cw - 0.3 * IN, 5.5 * IN, D - 10 * IN, 2 * IN), fab, k * cw, seatH - 2.5 * IN, 3.5 * IN);                     // seat cushions
+    const b = put(g, rbox(cw - 0.5 * IN, H - seatH - 2 * IN, 7 * IN, 3 * IN), fab, k * cw, seatH + (H - seatH) / 2 - 1 * IN, -D / 2 + 11 * IN);
+    b.rotation.x = -0.12;                                                                                                       // back cushions
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(g, taperLeg(1 * IN, 0.8 * IN, foot), wood, sx * (W / 2 - 2 * IN), foot / 2, sz * (D / 2 - 2 * IN));
+  return g;
+}
+
+// Thornton chaise: slipcovered in ivory, scrolled back and arm at one end, long seat cushion, dressmaker skirt
+function thornton(p) {
+  const g = new THREE.Group(), W = p.w, D = p.d, H = p.h, seatH = 18 * IN, armH = 25 * IN;
+  const fab = fabricMat('linen', '#dfd7c7');
+  put(g, rbox(W, 10 * IN, D, 1 * IN), fab, 0, 5 * IN, 0);                                   // skirted base
+  put(g, rbox(W - 1 * IN, 1.5 * IN, D - 1 * IN, 0.5 * IN), fab, 0, 9.6 * IN, 0);             // skirt welt
+  put(g, rbox(W - 2 * IN, seatH - 10 * IN, D - 2 * IN, 1 * IN), fab, 0, 10 * IN + (seatH - 10 * IN) / 2, 0);
+  const backD = 9 * IN, armLen = 22 * IN;
+  put(g, rbox(W, H - 8 * IN, backD, 3 * IN), fab, 0, 8 * IN + (H - 8 * IN) / 2, -D / 2 + backD / 2).rotation.x = -0.1;   // back
+  for (const sx of [-1, 1]) {                                                               // scroll arms at the back end
+    put(g, rbox(5 * IN, armH - 10 * IN, armLen, 2 * IN), fab, sx * (W / 2 - 2.5 * IN), 10 * IN + (armH - 10 * IN) / 2, -D / 2 + backD + armLen / 2 - 2 * IN);
+    put(g, new THREE.CylinderGeometry(3 * IN, 3 * IN, armLen, 20), fab, sx * (W / 2 - 2.5 * IN), armH - 1 * IN, -D / 2 + backD + armLen / 2 - 2 * IN).rotation.x = Math.PI / 2;
+  }
+  put(g, rbox(W - 10 * IN, 5 * IN, D - backD - 2 * IN, 2.2 * IN), fab, 0, seatH + 2 * IN, backD / 2 + 1 * IN);   // seat cushion
+  put(g, rbox(W - 12 * IN, 14 * IN, 6 * IN, 3 * IN), fab, 0, seatH + 10 * IN, -D / 2 + backD + 3 * IN).rotation.x = -0.25;  // back cushion
+  return g;
+}
+
+// Claremore counter stool: oak frame, woven back panel, ivory upholstered seat, footrest stretchers
+function claremore(p) {
+  const g = new THREE.Group(), W = Math.max(p.w, 19 * IN), D = Math.max(p.d, 21 * IN), seatH = 26 * IN, H = 38 * IN;
+  const oak = woodMat('#c9a477', 0.6), fab = fabricMat('linen', '#e8e2d6');
+  const weave = new THREE.MeshStandardMaterial({ map: fabric('weave', '#cdb38c'), roughness: 0.9 });
+  const lw = 1.5 * IN, fx = W / 2 - lw, fz = D / 2 - lw, bz = -D / 2 + lw;
+  for (const sx of [-1, 1]) {
+    put(g, new THREE.BoxGeometry(lw, seatH, lw), oak, sx * fx, seatH / 2, fz, 'y').rotation.x = -0.04;            // front legs
+    put(g, new THREE.BoxGeometry(lw, H, lw), oak, sx * (fx - 1 * IN), H / 2, bz - 0.5 * IN, 'y').rotation.x = 0.06;  // back legs -> stiles
+    put(g, new THREE.BoxGeometry(lw * 0.8, lw * 0.8, D - 2 * lw), oak, sx * fx, 8 * IN, 0);                           // side stretchers
+  }
+  put(g, new THREE.BoxGeometry(2 * fx, lw, lw), oak, 0, 9 * IN, fz, true);                                          // footrest
+  put(g, new THREE.BoxGeometry(2 * fx, lw * 0.8, lw * 0.8), oak, 0, 8 * IN, bz, true);
+  put(g, new THREE.BoxGeometry(2 * fx, 2.5 * IN, D - lw), oak, 0, seatH - 2.5 * IN, 0, true);                      // seat rail
+  put(g, rbox(W - 0.5 * IN, 3 * IN, D - 1.5 * IN, 1.2 * IN), fab, 0, seatH + 0.5 * IN, 0.5 * IN);                  // cushion
+  const bp = put(g, new THREE.BoxGeometry(2 * fx - 2.5 * IN, 9 * IN, 0.6 * IN), weave, 0, H - 7 * IN, bz + 0.2 * IN);
+  bp.rotation.x = 0.06;
+  put(g, new THREE.BoxGeometry(2 * fx, 1.5 * IN, 1 * IN), oak, 0, H - 2 * IN, bz - 0.2 * IN, true);                // top rail
+  return g;
+}
+
+// Vintners round extendable table: oak top with an apron, column with four sweeping brackets on a cross base
+function vintners(p) {
+  const g = new THREE.Group(), R = p.w / 2, H = Math.max(p.h, 30 * IN), T = 1.5 * IN;
+  const oak = woodMat('#d1ad7d', 0.6);
+  put(g, new THREE.CylinderGeometry(R, R, T, 64), oak, 0, H - T / 2, 0, true);
+  put(g, new THREE.CylinderGeometry(R - 2 * IN, R - 2 * IN, 3.5 * IN, 64, 1, true), oak, 0, H - T - 1.75 * IN, 0, 'y');   // apron
+  put(g, new THREE.BoxGeometry(5 * IN, H - T - 4 * IN, 5 * IN), oak, 0, (H - T) / 2, 0, 'y');                                // column
+  for (let k = 0; k < 4; k++) {
+    const a = k * Math.PI / 2, ca = Math.cos(a), sa = Math.sin(a);
+    const foot = put(g, new THREE.BoxGeometry(R * 0.95, 3.5 * IN, 3 * IN), oak, ca * R * 0.47, 1.75 * IN, sa * R * 0.47, true);
+    foot.rotation.y = -a;
+    const sh = new THREE.Shape(); const L = R * 0.55, h = H - T - 8 * IN;                // concave bracket in profile
+    sh.moveTo(0, 3.5 * IN); sh.lineTo(L, 3.5 * IN); sh.quadraticCurveTo(L * 0.25, h * 0.35, 2.5 * IN, h); sh.lineTo(0, h); sh.lineTo(0, 3.5 * IN);
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 2.5 * IN, bevelEnabled: false, curveSegments: 16 }); geo.translate(0, 0, -1.25 * IN);
+    const br = put(g, geo, oak, ca * 2.5 * IN, 0, sa * 2.5 * IN, 'x'); br.rotation.y = -a;
+  }
+  return g;
+}
+
+// Pomona outdoor table: white cast-concrete top on a smooth tapered column that flares to the floor
+function pomona(p) {
+  const g = new THREE.Group(), R = p.w / 2, H = Math.max(p.h, 30 * IN);
+  const conc = new THREE.MeshStandardMaterial({ map: fabric('boucle', '#ecebe7'), color: '#ffffff', roughness: 0.85 });
+  put(g, new THREE.CylinderGeometry(R, R - 0.3 * IN, 2 * IN, 72), conc, 0, H - 1 * IN, 0);
+  const prof = [[0, 0], [R * 0.62, 0], [R * 0.6, 1 * IN], [R * 0.42, 6 * IN], [R * 0.3, 14 * IN], [R * 0.28, H - 6 * IN], [R * 0.34, H - 2 * IN], [0, H - 2 * IN]]
+    .map(([x, y]) => new THREE.Vector2(x, y));
+  put(g, new THREE.LatheGeometry(new THREE.SplineCurve(prof).getPoints(40), 64), conc, 0, 0, 0);
+  return g;
+}
+
+// Webb outdoor sideboard: natural teak case with horizontal louvred doors, on a bronze aluminium base
+function webb(p) {
+  const g = new THREE.Group(), W = p.w, D = p.d, H = p.h, legH = 5 * IN;
+  const teak = woodMat('#d7a265', 0.65), bronze = solid('#3b3229', { metalness: 0.55, roughness: 0.4 });
+  const cH = H - legH, t = 0.9 * IN;
+  put(g, new THREE.BoxGeometry(W, t, D), teak, 0, H - t / 2, 0, true);
+  put(g, new THREE.BoxGeometry(W, t, D), teak, 0, legH + t / 2, 0, true);
+  for (const sx of [-1, 0, 1]) put(g, new THREE.BoxGeometry(t, cH, D), teak, sx * (W / 2 - t / 2), legH + cH / 2, 0, 'y');
+  put(g, new THREE.BoxGeometry(W - 2 * t, cH - 2 * t, 0.4 * IN), solid('#2a2018'), 0, legH + cH / 2, -D / 2 + 1 * IN);   // shadowed interior
+  const n = 14, sh = (cH - 2 * t) / n;
+  for (let i = 0; i < n; i++) for (const sx of [-0.5, 0.5]) {
+    const sl = put(g, new THREE.BoxGeometry(W / 2 - 1.5 * t, sh * 0.7, 0.6 * IN), teak, sx * (W / 2 - t / 2), legH + t + sh * (i + 0.5), D / 2 - 0.6 * IN, true);
+    sl.rotation.x = -0.35;
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(g, new THREE.BoxGeometry(0.9 * IN, legH, 0.9 * IN), bronze, sx * (W / 2 - 2 * IN), legH / 2, sz * (D / 2 - 1.5 * IN));
+  for (const sz of [-1, 1]) put(g, new THREE.BoxGeometry(W - 3 * IN, 0.8 * IN, 0.8 * IN), bronze, 0, legH - 0.4 * IN, sz * (D / 2 - 1.5 * IN));
+  return g;
+}
+
+// Flannery performance rug: ivory flatweave with a fine slubbed stripe and a border band
+function flanneryTex() {
+  return texCache.flannery ||= canvasTex(1024, (x, n) => {
+    x.fillStyle = '#e8e2d4'; x.fillRect(0, 0, n, n);
+    for (let y = 0; y < n; y += 2) { const l = Math.random(); x.fillStyle = l < 0.4 ? 'rgba(255,255,255,0.35)' : l < 0.7 ? 'rgba(170,155,130,0.22)' : 'rgba(120,105,85,0.12)';
+      let xx = 0; while (xx < n) { const len = 20 + Math.random() * 160; if (Math.random() < 0.8) x.fillRect(xx, y, len, 2); xx += len; } }
+    x.strokeStyle = 'rgba(200,188,165,0.9)'; x.lineWidth = 10; x.strokeRect(34, 34, n - 68, n - 68);
+  });
+}
+function flannery(p) {
+  const g = new THREE.Group();
+  const geo = new THREE.BoxGeometry(p.w, 0.04, p.d);
+  put(g, geo, new THREE.MeshStandardMaterial({ map: flanneryTex(), roughness: 1 }), 0, 0.02, 0);
+  return g;
+}
+
+const MAKERS = [[/encinitas/i, encinitas], [/\bhito\b/i, () => hito()], [/\bremmy\b/i, remmy], [/\bcamden\b.*coffee/i, camden],
+  [/\bpearce\b/i, pearce], [/\bthornton\b/i, thornton], [/\bclaremore\b/i, claremore], [/\bvintners\b/i, vintners],
+  [/\bpomona\b/i, pomona], [/\bwebb\b.*sideboard/i, webb], [/\bflannery\b/i, flannery], [/\bedison\b.*table/i, edison]];
+
 export function shape3d(p, photoTex) {
+  for (const [re, fn] of MAKERS) if (re.test(p.name || '')) return fn(p);
   if (/encinitas/i.test(p.name || '')) return encinitas(p);
-  if (/\bedison\b/i.test(p.name || '') && /table/i.test(p.name || '')) return edison(p);
-  if (/\bhito\b/i.test(p.name || '')) return hito();
   const t = TYPE[p.type] || TYPE.box, g = new THREE.Group();
   const w = p.w, d = p.d, h = p.h, col = p.color || t.color;
   const M = mat(col), Md = mat(shade(col, -0.15)), Ml = mat(LEG, { roughness: 0.6 });

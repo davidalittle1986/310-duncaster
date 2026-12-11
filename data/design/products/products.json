@@ -1,0 +1,66 @@
+{
+ "https://www.potterybarn.com/products/remmy-upholstered-armchair": {
+  "img": "data/design/products/remmy.jpg",
+  "title": "Remmy Chair",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/flannery-performance-rug": {
+  "img": "data/design/products/flannery.jpg",
+  "title": "Flannery Performance Rug",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/camden-coffee-table-mp": {
+  "img": "data/design/products/camden.jpg",
+  "title": "Camden Rectangular Coffee Table",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/pearce-square-upholstered-sofa-collection": {
+  "img": "data/design/products/pearce.jpg",
+  "title": "Pearce Square Arm Sofa",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/vintners-round-extendable-dining-table": {
+  "img": "data/design/products/vintners.jpg",
+  "title": "Vintners Round Extendable Dining Table",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/thornton-upholstered-chaise": {
+  "img": "data/design/products/thornton.jpg",
+  "title": "Thornton Chaise",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/claremore-counter-stool-mp": {
+  "img": "data/design/products/claremore.jpg",
+  "title": "Claremore Upholstered Counter Stool",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/pomona-concrete-round-dining-table": {
+  "img": "data/design/products/pomona.jpg",
+  "title": "Pomona Concrete Round Outdoor Dining Table",
+  "brand": "Pottery Barn"
+ },
+ "https://www.potterybarn.com/products/encinitas-aww-dining-chair": {
+  "img": "data/design/products/encinitas.jpg",
+  "title": "Encinitas Wicker Outdoor Dining Chair",
+  "brand": "Pottery Barn",
+  "finish": "Natural"
+ },
+ "https://fourhands.com/product/246678-001": {
+  "img": "data/design/products/edison.jpg",
+  "title": "Edison Dining Table",
+  "brand": "Four Hands",
+  "finish": "Worn Oak"
+ },
+ "https://fourhands.com/product/229292-004": {
+  "img": "data/design/products/webb.jpg",
+  "title": "Webb Outdoor Sideboard",
+  "brand": "Four Hands",
+  "finish": "Natural Teak / Bronze"
+ },
+ "https://danielhouse.club/products/hito-dining-chair-villa-olive": {
+  "img": "data/design/products/hito.jpg",
+  "title": "Hito Dining Chair",
+  "brand": "Four Hands (via Daniel House Club)",
+  "finish": "Villa Olive"
+ }
+}

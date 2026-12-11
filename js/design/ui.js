@@ -317,3 +317,38 @@ export async function bookmarkHelp() {
   };
   $('#bm-close').onclick = closeModal;
 }
+
+// ─── furniture overview (owner, 10 Dec 2026): every piece placed in this design, grouped, with product links ───
+let productInfo = null;
+export async function furnitureOverview(scheme, plan, roomAt) {
+  productInfo ||= await fetch('data/design/products/products.json').then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+  const e = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const key = p => (p.url || p.name || '').split(/[?#]/)[0].replace(/\/$/, '');
+  const groups = new Map();
+  for (const p of scheme.pieces || []) {
+    if (!p) continue;
+    const k = key(p) || p.id, g = groups.get(k) || { p, n: 0, rooms: new Set() };
+    g.n++; const r = roomAt(plan, +p.x, +p.y); g.rooms.add(r ? r.name || r.id : 'Outside');
+    groups.set(k, g);
+  }
+  const inch = f => Math.round(+f * 12 * 4) / 4 + '"';
+  const byRoom = new Map();
+  for (const g of groups.values()) { const r = [...g.rooms][0]; (byRoom.get(r) || byRoom.set(r, []).get(r)).push(g); }
+  const total = [...groups.values()].reduce((a, g) => a + g.n, 0);
+  let html = `<div class="furn-head"><h2>Furniture</h2><small>${e(scheme.name || '')} · ${groups.size} items · ${total} pieces</small></div>`;
+  for (const [room, list] of [...byRoom].sort((a, b) => String(a[0]).localeCompare(String(b[0])))) {
+    html += `<div class="furn-room">${e(room)}</div>`;
+    for (const g of list.sort((a, b) => a.p.name.localeCompare(b.p.name))) {
+      const p = g.p, info = productInfo[key(p)] || {}, img = info.img || p.photo;
+      const brand = info.brand || (p.url ? new URL(p.url).hostname.replace(/^www\./, '') : '');
+      const rooms = g.rooms.size > 1 ? ` · also in ${[...g.rooms].slice(1).map(e).join(', ')}` : '';
+      html += `<div class="furn-item">${img ? `<img src="${e(img)}" alt="" loading="lazy">` : '<i class="nophoto"></i>'}
+        <div><b>${e(info.title || p.name)}<span class="furn-qty">×${g.n}</span></b>
+        <span>${e(brand)}${info.finish ? ' · ' + e(info.finish) : ''} · ${inch(p.w)} w × ${inch(p.d)} d × ${inch(p.h)} h${rooms}</span></div>
+        ${p.url ? `<a class="go" href="${e(p.url)}" target="_blank" rel="noopener">View ↗</a>` : '<span></span>'}</div>`;
+    }
+  }
+  if (!groups.size) html += '<p>No furniture placed in this design yet.</p>';
+  setTimeout(() => { const c = document.getElementById('furn-close'); if (c) c.onclick = closeModal; });
+  openModal(html + '<div class="btns"><button class="pill-btn accent" type="button" id="furn-close">Close</button></div>');
+}
