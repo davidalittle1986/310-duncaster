@@ -42,7 +42,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
   const neutralLight = mat => { mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace(
-    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.22, 1.2, 1.15);
+    '#include <aomap_fragment>', `reflectedLight.indirectDiffuse = vec3(dot(reflectedLight.indirectDiffuse, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.34, 1.32, 1.28);
     #include <aomap_fragment>`); };
     mat.customProgramCacheKey = () => 'neutral-light'; return mat; };
   function planarUV(geo, fit) {
@@ -90,6 +90,10 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
       if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Sandstone: the paper over the baked lighting
         return new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
           lightMapIntensity: intensity, clippingPlanes: [clip] });
+      }
+      if (/^(fin_paint|WhiteInterior)__/.test(m.name) && file && name !== 'Veranda_Roof') {   // trim, panel mouldings, plaster:
+        return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, color: PAINT.alabaster.color,   // white, like the paint
+          lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
       }
       if (/^fin_stone__/.test(m.name) && file) {       // Taj Mahal quartzite: a 2048 px slab image over the 2 m tile
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, map: tajTex(), color: new THREE.Color(1.1, 1.09, 1.07),
