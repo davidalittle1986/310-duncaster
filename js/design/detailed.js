@@ -39,6 +39,14 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
     const key = owner(o), file = key && lm.maps[key];
     const name = key || o.parent?.name || o.name;
     const conv = m => {
+      if (/PoolWater/i.test(m.name) || /^Pool_Water/.test(name)) {   // the pool: clear turquoise over the baked pebble finish
+        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#46b4cf', transparent: true, opacity: 0.55,
+          roughness: 0.06, metalness: 0, envMapIntensity: 1.4, depthWrite: false, clippingPlanes: [clip] });
+      }
+      if (/^fin_brass/.test(m.name)) {                // lacquered brass: lit live (thin parts bake badly), shiny
+        return new THREE.MeshStandardMaterial({ name: m.name, color: '#c9a25a', metalness: 0.85, roughness: 0.22,
+          envMapIntensity: 1.6, clippingPlanes: [clip] });
+      }
       if (m.transmission > 0 || /glass/i.test(m.name)) {
         return new THREE.MeshStandardMaterial({ color: '#cfe0e8', transparent: true, opacity: 0.18, roughness: 0.05,
           metalness: 0, depthWrite: false, clippingPlanes: [clip] });
