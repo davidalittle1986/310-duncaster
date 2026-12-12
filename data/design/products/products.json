@@ -67,5 +67,10 @@
     "img": "data/design/products/pippa.jpg",
     "title": "Pippa Accent Chair",
     "brand": "Bassett"
+  },
+  "https://www.bassettfurniture.com/pdp/chairs-swivel-gliders/corinna-leather-slope-arm-swivel-glider-chair/68801.html": {
+    "img": "data/design/products/corinna.jpg",
+    "title": "Corinna Slope Arm Swivel Glider",
+    "brand": "Bassett"
   }
 }
