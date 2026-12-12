@@ -2,6 +2,7 @@
 // Local frame (feet): origin at the piece centre on the floor; FRONT = plan "down" (svg +y / three +z).
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const T = (id, label, w, d, h, color, group, extra = {}) => ({ id, label, w, d, h, color, group, z: 0, ...extra });
 
@@ -550,6 +551,28 @@ function flannery(p) {
 }
 
 
+
+// a soft upholstered block: a finely divided rounded box whose faces crown outward like a filled cushion
+// (top/bottom by `crown`, front/back by `belly`, sides a little), so light rolls over it instead of flat facets
+function softBox(w, h, d, r, crown = 0, belly = 0, side = 0) {
+  const n = k => Math.max(2, Math.round(k / (0.6 * IN)));
+  let g = new THREE.BoxGeometry(w, h, d, Math.min(40, n(w)), Math.min(40, n(h)), Math.min(40, n(d)));
+  g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const P = g.attributes.position, hx = w / 2, hy = h / 2, hz = d / 2, ix = hx - r, iy = hy - r, iz = hz - r, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    const cx = Math.max(-ix, Math.min(ix, x)), cy = Math.max(-iy, Math.min(iy, y)), cz = Math.max(-iz, Math.min(iz, z));
+    v.set(x - cx, y - cy, z - cz); if (v.lengthSq() > 1e-12) v.setLength(r);
+    let X = cx + v.x, Y = cy + v.y, Z = cz + v.z;
+    const u = X / hx, t = Y / hy, q = Z / hz, e = a => Math.max(0, 1 - a * a);
+    Y += crown * e(u) * e(q) * t; Z += belly * e(u) * e(t) * q; X += side * e(t) * e(q) * u;
+    P.setXYZ(i, X, Y, Z);
+  }
+  g.computeVertexNormals(); return g;
+}
+const sheenFabric = (map, color, bump = 1.2) => new THREE.MeshPhysicalMaterial({ map, bumpMap: map, bumpScale: bump, color, roughness: 0.93,
+  sheen: 0.6, sheenRoughness: 0.75, sheenColor: new THREE.Color('#f3ede4') });
+
 // Pippa accent chair (Bassett, owner's choice, 12 Dec 2026): a dark spool-turned frame - bobbin front legs rising to
 // the arms, spool back posts with a spool top rail and three spindles behind the back, square splayed back legs - with
 // a tall upholstered back, a deep seat cushion over an upholstered deck, short padded arm rests, all in the owner's
@@ -578,8 +601,8 @@ function spool(L, r0, r1, pitch = 1.3 * IN, seg = 14) {  // a bobbin-turned rod 
 }
 function pippa(p) {
   const g = new THREE.Group(), W = 28.5 * IN, D = 35 * IN, H = 39 * IN;
-  const wood = woodMat('#5e4433', 0.42);
-  const ft = pippaFabric(), fab = new THREE.MeshStandardMaterial({ map: ft, bumpMap: ft, bumpScale: 1.6, roughness: 0.92, color: "#bdb6ac" });
+  const wood = woodMat('#5e4433', 0.38); wood.metalness = 0; Object.assign(wood, { envMapIntensity: 1.2 });
+  const ft = pippaFabric(), fab = sheenFabric(ft, '#bdb6ac', 1.6);
   const up = (geo, x, y, z) => put(g, fabricUV(geo, 2.1), fab, x, y, z);
   const fx = W / 2 - 1.1 * IN, fz = D / 2 - 2 * IN, bx = W / 2 - 1.4 * IN, bz = -D / 2 + 3.5 * IN;
   const apron0 = 7.5 * IN, apron1 = 11 * IN, armY = 23 * IN;
@@ -600,19 +623,19 @@ function pippa(p) {
   for (const x of [-0.5, 0, 0.5]) bput(spool(postL - 0.4 * IN - midY, 0.45 * IN, 0.72 * IN), x * bx * 0.95, midY, -0.6 * IN);  // three spindles
   // the tall upholstered back, in front of the posts
   const bw = 2 * bx - 1.6 * IN, bh = postL - 4 * IN - 1.5 * IN, bt = 5 * IN;
-  const bg = fabricUV(rbox(bw, bh, bt, 1.6 * IN, 4), 2.1); const bo = bput(bg, 0, 4 * IN + bh / 2, 1.2 * IN + bt / 2, fab);
+  const bg = fabricUV(softBox(bw, bh, bt, 1.6 * IN, 0.3 * IN, 0.9 * IN, 0.2 * IN), 2.1); const bo = bput(bg, 0, 4 * IN + bh / 2, 1.2 * IN + bt / 2, fab);
   // apron: dark wood rails round the seat
   const ah = apron1 - apron0, aw = 2 * fx, ad = fz - bz;
   put(g, new THREE.BoxGeometry(aw, ah, 0.9 * IN), wood, 0, apron0 + ah / 2, fz - 0.2 * IN, true);
   for (const s of [-1, 1]) put(g, new THREE.BoxGeometry(0.9 * IN, ah, ad), wood, s * (fx - 0.1 * IN), apron0 + ah / 2, (fz + bz) / 2, true);
   // upholstered deck, then the deep seat cushion
-  up(rbox(aw - 1.4 * IN, 3 * IN, ad - 1 * IN, 0.8 * IN, 3), 0, apron1 + 1.5 * IN, (fz + bz) / 2 + 0.3 * IN);
+  up(softBox(aw - 1.4 * IN, 3 * IN, ad - 1 * IN, 0.8 * IN, 0.1 * IN, 0.25 * IN), 0, apron1 + 1.5 * IN, (fz + bz) / 2 + 0.3 * IN);
   const sw = 2 * fx - 2.4 * IN, sd = fz + 1.2 * IN - (bz + 1.2 * IN + bt), sh = 6.5 * IN;
-  up(rbox(sw, sh, sd, 2.2 * IN, 5), 0, apron1 + 3 * IN + sh / 2, fz + 1.2 * IN - sd / 2);
+  up(softBox(sw, sh, sd, 2 * IN, 0.8 * IN, 0.5 * IN, 0.3 * IN), 0, apron1 + 3 * IN + sh / 2, fz + 1.2 * IN - sd / 2);
   // arms: a spool from the front post back to the back post, a short padded rest on top
   for (const s of [-1, 1]) {
     const a = put(g, spool(fz - bz, 0.5 * IN, 0.78 * IN), wood, s * fx, armY, bz); a.rotation.x = Math.PI / 2;
-    up(rbox(3.6 * IN, 2.6 * IN, 13 * IN, 1.1 * IN, 4), s * fx, armY + 1.9 * IN, fz - 1.4 * IN - 6.5 * IN);
+    up(softBox(3.6 * IN, 2.6 * IN, 13 * IN, 1.1 * IN, 0.3 * IN, 0.1 * IN, 0.2 * IN), s * fx, armY + 1.9 * IN, fz - 1.4 * IN - 6.5 * IN);
   }
   return g;
 }
@@ -630,7 +653,7 @@ function photoTex(url) {
 function corinna(p) {
   const g = new THREE.Group(), W = 31 * IN, D = 34 * IN, H = 35.5 * IN, baseH = 3 * IN, armT = 3.5 * IN;
   const ft = photoTex('data/design/corinna_fabric.jpg');
-  const fab = new THREE.MeshStandardMaterial({ map: ft, bumpMap: ft, bumpScale: 1.2, roughness: 0.95, color: '#d6cfc6' });
+  const fab = sheenFabric(ft, '#d6cfc6', 1.2);
   const up = (geo, x, y, z, k = 3.4) => put(g, fabricUV(geo, k), fab, x, y, z);
   const iw = W - 2 * armT, seat0 = 16.5 * IN, seat1 = 21.5 * IN, armF = 25 * IN, bk = -D / 2;
   // the two sides: one flat panel each, the arm line sweeping from the back top down to the front
@@ -645,16 +668,16 @@ function corinna(p) {
     up(sg, s * (W / 2 - armT / 2), 0, 0);
   }
   // outer back, full width, with a soft rounded top
-  up(rbox(iw + 0.6 * IN, H - baseH - 0.3 * IN, 5 * IN, 1.8 * IN, 5), 0, baseH + (H - baseH - 0.3 * IN) / 2, bk + 3.4 * IN);
+  up(softBox(iw + 0.6 * IN, H - baseH - 0.3 * IN, 5 * IN, 1.8 * IN, 0.2 * IN, 0.3 * IN), 0, baseH + (H - baseH - 0.3 * IN) / 2, bk + 3.4 * IN);
   // tight inner back, leaning back a little
-  const ibh = H - seat1 - 2.5 * IN, ib = up(rbox(iw - 0.2 * IN, ibh, 3.2 * IN, 1.2 * IN, 4), 0, seat1 + ibh / 2 - 0.5 * IN, bk + 7.2 * IN);
+  const ibh = H - seat1 - 2.5 * IN, ib = up(softBox(iw - 0.2 * IN, ibh, 3.2 * IN, 1.2 * IN, 0.2 * IN, 0.9 * IN, 0.1 * IN), 0, seat1 + ibh / 2 - 0.5 * IN, bk + 7.2 * IN);
   ib.rotation.x = -0.1;
   // front panel / deck under the cushion
   const dd = D / 2 - 0.3 * IN - (bk + 5 * IN);
-  up(rbox(iw, seat0 - baseH, dd, 0.8 * IN, 3), 0, baseH + (seat0 - baseH) / 2, D / 2 - 0.3 * IN - dd / 2);
+  up(softBox(iw, seat0 - baseH, dd, 0.8 * IN, 0, 0.35 * IN), 0, baseH + (seat0 - baseH) / 2, D / 2 - 0.3 * IN - dd / 2);
   // welted box seat cushion
   const cd = D / 2 + 0.4 * IN - (bk + 8.6 * IN), cz = D / 2 + 0.4 * IN - cd / 2, ch = seat1 - seat0;
-  up(rbox(iw - 0.3 * IN, ch, cd, 1.4 * IN, 5), 0, seat0 + ch / 2, cz);
+  up(softBox(iw - 0.3 * IN, ch, cd, 1.4 * IN, 0.7 * IN, 0.35 * IN, 0.15 * IN), 0, seat0 + ch / 2, cz);
   const welt = new THREE.MeshStandardMaterial({ map: ft, roughness: 0.9, color: '#c9c1b7' }), wr = 0.2 * IN;
   for (const y of [seat0 + 0.35 * IN, seat1 - 0.35 * IN]) {
     put(g, new THREE.CylinderGeometry(wr, wr, iw - 2.8 * IN, 8).rotateZ(Math.PI / 2), welt, 0, y, cz + cd / 2 - 0.05 * IN);
