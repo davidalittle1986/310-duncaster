@@ -1,0 +1,49 @@
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade } from './common.js';
+
+// Four Hands Hito dining chair, Villa Olive (owner's six, dining room): solid parawood frame - square posts, the back
+// legs running up as the back's stiles with a slight rake, a deep seat rail and a rear stretcher - with an olive
+// performance-linen seat cushion and back panel whose fabric folds over the top.  33.5" h x 21.25" w x 24.5" d.
+let oliveTex = null;
+function oliveLinen() {
+  if (oliveTex) return oliveTex;
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+  x.fillStyle = '#938665'; x.fillRect(0, 0, 128, 128);                      // Villa Olive (sampled from the product photos)
+  for (let i = 0; i < 128; i += 2) {                                        // fine slub weave
+    x.fillStyle = `rgba(${i % 4 ? '60,58,44' : '160,152,128'},0.10)`; x.fillRect(0, i, 128, 1);
+    x.fillStyle = `rgba(${i % 6 ? '70,66,50' : '150,144,120'},0.08)`; x.fillRect(i, 0, 1, 128);
+  }
+  for (let k = 0; k < 500; k++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? '55,52,40' : '170,162,138'},0.18)`;
+    x.fillRect(Math.random() * 128, Math.random() * 128, 1 + Math.random() * 4, 1); }
+  oliveTex = new THREE.CanvasTexture(c); oliveTex.wrapS = oliveTex.wrapT = THREE.RepeatWrapping; oliveTex.repeat.set(3, 3);
+  oliveTex.colorSpace = THREE.SRGBColorSpace;
+  return oliveTex;
+}
+function hito() {
+  const g = new THREE.Group(), IN = 1 / 12, W = 21.25 * IN, D = 24.5 * IN, H = 33.5 * IN;
+  const wood = mat('#b8956a', { roughness: 0.62 });
+  const fab = new THREE.MeshStandardMaterial({ map: oliveLinen(), color: '#ffffff', roughness: 0.95 });
+  const post = 1.6 * IN, zf = D / 2 - post / 2 - 0.5 * IN, zb = -D / 2 + post / 2 + 1.0 * IN, rail = 3 * IN, zr = 15 * IN;
+  const rbox = (w, h, d, x, y, z, m, r = 0.06, rx = 0) => { const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), m);
+    mesh.position.set(x, y, z); mesh.rotation.x = rx; g.add(mesh); return mesh; };
+  for (const sx of [-1, 1]) {
+    const x = sx * (W / 2 - post / 2);
+    rbox(post, zr + rail, post, x, (zr + rail) / 2, zf, wood, 0.01);                         // front legs, to the seat rail
+    const lean = 0.10, hb = H - 0.4 * IN, back = rbox(post, hb, post, x, hb / 2, zb - lean / 2, wood, 0.01, -Math.atan2(lean, hb));
+    rbox(post * 0.75, rail, D - 2 * post, x, zr + rail / 2, (zf + zb) / 2, wood, 0.008);       // side seat rails
+  }
+  rbox(W - 2 * post, rail, post * 0.75, 0, zr + rail / 2, zf, wood, 0.008);                    // front seat rail
+  rbox(W - 2 * post, rail * 0.8, post * 0.75, 0, zr + rail / 2, zb, wood, 0.008);              // back seat rail
+  rbox(W - 2 * post, 1.4 * IN, 1.1 * IN, 0, 6.5 * IN, zb, wood, 0.006);                         // rear stretcher
+  // seat cushion: sits on the rails, a touch proud at the front and sides, fabric rolled over the edges
+  rbox(W - 0.6 * IN, 2.6 * IN, D - 2.6 * IN, 0, 20 * IN - 1.3 * IN, 0.3 * IN, fab, 0.09);
+  // back panel between the stiles, reclined with them, its fabric folding over the top rail to the rear
+  const bh = 12 * IN, by = 26.5 * IN, bz = zb - 0.06 + 1.2 * IN, tilt = -Math.atan2(0.10, H);
+  rbox(W - 2 * post - 0.3 * IN, bh, 2.0 * IN, 0, by, bz, fab, 0.07, tilt);
+  rbox(W - 2 * post - 0.3 * IN, 2.5 * IN, 1.0 * IN, 0, by + bh / 2 - 1.6 * IN, bz - 1.6 * IN, fab, 0.04, tilt);   // fold to the back
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+export default hito;

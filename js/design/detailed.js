@@ -1,43 +1,70 @@
-// The full model, as rendered: data/design/house.glb (exported from the openhouse-3d Blender scene by export_glb.py)
-// with its materials baked to textures, plus one lightmap per object holding the renders' lighting.
+// The full model, as rendered: exported from the openhouse-3d Blender scene by export_glb.py, then made phone-ready by
+// tools/build_assets.mjs (data/design/web/): meshopt geometry, KTX2 textures, the lightmaps packed into atlas pages.
 // Lit surfaces draw as albedo × lightmap (MeshBasicMaterial): the look of the stills, nothing to light at run time.
+// It arrives in two steps: the geometry with 128 px textures and 256 px lightmap pages (~5 MB) shows first, then the
+// full-size textures and lightmaps stream in and swap over.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT, modelPaint } from './finishes.js';
+import { asset } from './assets.js';
 
-const BASE = 'data/design/';
+const BASE = 'data/design/', WEB = BASE + 'web/';
 const FT = 0.3048;
 const MODEL_TILE_FT = 5.2 / FT;                     // the floor layers' UVs repeat every 5.2 m (export_glb FLOOR_TILE)
 
-export async function loadDetailed({ clip, onProgress, redraw }) {
-  const draco = new DRACOLoader().setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
-  const loader = new GLTFLoader().setDRACOLoader(draco);
-  const [gltf, lm, floors] = await Promise.all([
-    loader.loadAsync(BASE + 'house.glb', e => e.total && onProgress?.(e.loaded / e.total)),
-    fetch(BASE + 'lightmaps/lightmaps.json').then(r => r.json()),
-    fetch(BASE + 'floors/floors.json').then(r => r.json()),
+let ktx2 = null;
+export function ktx2Loader(renderer) {
+  if (!ktx2) ktx2 = new KTX2Loader().setTranscoderPath('js/vendor/three-0.170.0/addons/libs/basis/').detectSupport(renderer);
+  return ktx2;
+}
+
+// fetch with progress; the model is gzipped by the build (GitHub Pages won't), unless a server already undid it
+async function fetchModel(url, onProgress) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const total = +r.headers.get('content-length') || 0, reader = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; if (total) onProgress?.(Math.min(1, got / total)); }
+  let buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+  if (buf[0] === 0x1f && buf[1] === 0x8b) buf = new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return buf.buffer;
+}
+
+export async function loadDetailed({ clip, renderer, onProgress, redraw }) {
+  const kt = ktx2Loader(renderer);
+  const loader = new GLTFLoader().setKTX2Loader(kt).setMeshoptDecoder(MeshoptDecoder);
+  const [buf, lm, floors] = await Promise.all([
+    fetchModel(asset(WEB + 'house.glb.gz'), onProgress),
+    fetch(asset(WEB + 'lm.json')).then(r => r.json()),
+    fetch(asset(BASE + 'floors/floors.json')).then(r => r.json()),
   ]);
+  const [gltf, ...loPages] = await Promise.all([loader.parseAsync(buf, ''),
+    ...Array.from({ length: lm.pages }, (_, i) => kt.loadAsync(asset(WEB + `lm/p${i}_lo.ktx2`)))]);
+  for (const t of loPages) t.channel = 1;
   const root = gltf.scene;
   root.scale.setScalar(1 / FT);                        // metres -> feet; glTF's Y-up matches the page's frame
   const texLoader = new THREE.TextureLoader();
-  const lmTex = {};
-  const lightmap = file => {
-    if (!lmTex[file]) {
-      const t = texLoader.load(BASE + 'lightmaps/' + file, () => redraw?.());
-      t.flipY = false; t.channel = 1; t.colorSpace = THREE.SRGBColorSpace; lmTex[file] = t;
-    }
-    return lmTex[file];
+  const lmPage = f => loPages[f.page];
+  // move a mesh's lightmap UVs (uv1) onto its atlas page; a geometry shared with another lightmap gets its own copy
+  const lmGeo = new Map();
+  const toAtlas = (o, key, f) => {
+    if (lmGeo.has(o.geometry)) { if (lmGeo.get(o.geometry) === key) return; o.geometry = o.geometry.clone(); }
+    const uv = o.geometry.attributes.uv1; if (!uv) return;
+    if (!(uv.array instanceof Float32Array)) o.geometry.setAttribute('uv1', toFloat(uv));
+    const a = o.geometry.attributes.uv1;
+    for (let i = 0; i < a.count; i++) a.setXY(i, f.o[0] + a.getX(i) * f.s, f.o[1] + a.getY(i) * f.s);
+    a.needsUpdate = true; lmGeo.set(o.geometry, key);
   };
   const intensity = Math.PI / lm.scale;               // stored = lighting × scale; Basic divides by π
   const layers = { floor: {}, paint: {} };
   // textures and UVs for the two picture surfaces (the model carries no UVs for them)
   let art = null, paper = null;
-  const artTex = () => (art ||= Object.assign(texLoader.load(BASE + 'frame_art.jpg', () => redraw?.()), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
-  const paperTex = () => { if (!paper) { paper = texLoader.load(BASE + 'wallpaper_ewa.jpg', () => redraw?.());
+  const artTex = () => (art ||= Object.assign(texLoader.load(asset(BASE + 'frame_art.jpg'), () => redraw?.()), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }));
+  const paperTex = () => { if (!paper) { paper = texLoader.load(asset(BASE + 'wallpaper_ewa.jpg'), () => redraw?.());
     paper.colorSpace = THREE.SRGBColorSpace; paper.wrapS = paper.wrapT = THREE.RepeatWrapping; paper.anisotropy = 8; } return paper; };
   let taj = null;
-  const tajTex = () => { if (!taj) { taj = texLoader.load(BASE + 'taj_mahal.jpg', () => redraw?.()); taj.flipY = false;
+  const tajTex = () => { if (!taj) { taj = texLoader.load(asset(BASE + 'taj_mahal.jpg'), () => redraw?.()); taj.flipY = false;
     taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.MirroredRepeatWrapping; taj.anisotropy = 8; } return taj; };
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
@@ -61,7 +88,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   const floorTex = {};
   const floorMap = id => {
     if (!floorTex[id] && floors[id]) {
-      const t = texLoader.load(BASE + `floors/${id}.jpg`, () => redraw?.());
+      const t = texLoader.load(asset(BASE + `floors/${id}.jpg`), () => redraw?.());
       t.flipY = false; t.colorSpace = THREE.SRGBColorSpace;
       t.wrapS = t.wrapT = floors[id].wrap === 'mirror' ? THREE.MirroredRepeatWrapping : THREE.RepeatWrapping;
       t.repeat.setScalar(MODEL_TILE_FT / floors[id].tile);
@@ -76,6 +103,7 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   const hidden = [];
   root.traverse(o => { if (/^(Ground|Treeline_\d+|Oak_)/.test(o.name)) hidden.push(o); });
   hidden.forEach(o => o.removeFromParent());
+  const convCache = new Map(), SPECIAL = /^(Pool_Water|Yard_Plants|FrameTV_Screen|Wallpaper__dining|Stair_Treads|Veranda_Roof)/;
   const owner = o => (lm.maps[o.name] ? o.name : (o.parent && lm.maps[o.parent.name] ? o.parent.name : null));
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -102,29 +130,33 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
         return new THREE.MeshBasicMaterial({ name: 'FrameArt', map: artTex(), color: '#e9e6df', clippingPlanes: [clip] });
       }
       if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Sandstone: the paper over the baked lighting
-        return neutralLight(new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lightmap(file),
+        return neutralLight(new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lmPage(file),
           lightMapIntensity: intensity, clippingPlanes: [clip] }));   // off-white ground, no warm cast
       }
       if (/^(fin_paint|WhiteInterior)__/.test(m.name) && file && name !== 'Veranda_Roof') {   // trim, panel mouldings, plaster:
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, color: PAINT.alabaster.color,   // white, like the paint
-          lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
+          lightMap: lmPage(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
       }
       if (/^OakPale__/.test(m.name) && name === 'Stair_Treads' && file) {   // treads in the house's oak floor
         const t = floorMap('oak_natural').clone(); t.needsUpdate = true; t.repeat.setScalar(2 / 5.2);
-        return new THREE.MeshBasicMaterial({ name: m.name, map: t, lightMap: lightmap(file), lightMapIntensity: intensity,
+        return new THREE.MeshBasicMaterial({ name: m.name, map: t, lightMap: lmPage(file), lightMapIntensity: intensity,
           side: THREE.FrontSide, clippingPlanes: [clip] });
       }
       if (m.name === 'BlackMetal') return new THREE.MeshStandardMaterial({ name: m.name, color: '#141414', roughness: 0.55, metalness: 0.2, clippingPlanes: [clip] });
       if (/^fin_stone__/.test(m.name) && file) {       // Taj Mahal quartzite: a 2048 px slab image over the 2 m tile
         return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, map: tajTex(), color: new THREE.Color(1.1, 1.09, 1.07),
-          lightMap: lightmap(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
+          lightMap: lmPage(file), lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
       }
       if (!file) { m.clippingPlanes = [clip]; return m; }
       if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
-      return new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, lightMap: lightmap(file),
+      return new THREE.MeshBasicMaterial({ name: m.name, map: m.map, color: m.color, lightMap: lmPage(file),
         lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] });
     };
-    o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
+    // one converted material per (source material, lightmap page): meshes that share them can merge into one draw
+    const ck = mm => mm.uuid + '|' + (file ? file.page : '-') + '|' + (SPECIAL.test(name) ? name : '');
+    const cconv = mm => { const k = ck(mm); if (!convCache.has(k)) convCache.set(k, conv(mm)); return convCache.get(k); };
+    o.material = Array.isArray(o.material) ? o.material.map(cconv) : cconv(o.material);
+    if (file) toAtlas(o, key, file);
     if (name === 'FrameTV_Screen' || name === 'Wallpaper__dining') planarUV(o.geometry, name === 'FrameTV_Screen');
     const mm = /^(Floor|Paint)__(.+)$/.exec(name);
     if (mm) {
@@ -160,13 +192,84 @@ export async function loadDetailed({ clip, onProgress, redraw }) {
   if (vf) {
     const bb = new THREE.Box3().setFromObject(vf);
     root.getObjectByName('Veranda_Firebox')?.removeFromParent(); vf.visible = false;
-    const fp = verandaFireplace(bb, clip); fp.scale.setScalar(FT); root.add(fp);
+    const fp = verandaFireplace(bb, clip); fp.scale.setScalar(FT); fp.userData.veranda = true; root.add(fp);
   }
   // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
   const roof = [];
   root.traverse(o => { if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling|Veranda_Ceiling|Veranda_Roof|Floor2_Structure|Porte_Cochere)$/.test(o.name)) roof.push(o); });
   const showRoof = on => roof.forEach(o => (o.visible = on));
-  return { root, applyFinishes, showRoof };
+
+  // ─── fewer draw calls: static meshes sharing a material merge, per 20 ft cell so culling and picking stay quick ───
+  const keep = new Set();                              // things that switch on and off, or are drawn their own way
+  const keepTree = o => o.traverse(c => keep.add(c));
+  roof.forEach(keepTree); Object.values(layers.floor).flat().forEach(keepTree); Object.values(layers.paint).flat().forEach(keepTree);
+  if (vf) keepTree(vf); root.children.filter(c => c.userData.veranda).forEach(keepTree);
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh || keep.has(o) || !o.visible || Array.isArray(o.material) || o.material.transparent) return;
+    const g = o.geometry; if (!g.attributes.position) return;
+    g.computeBoundingSphere(); const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+    const sig = Object.keys(g.attributes).sort().join(',') + (g.index ? 'i' : 'n');
+    const k = `${o.material.uuid}|${sig}|${Math.floor(c.x / (20 * FT))},${Math.floor(c.z / (20 * FT))}`;
+    (groups.get(k) || groups.set(k, []).get(k)).push(o);
+  });
+  let merged = 0;
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const geos = list.map(o => {
+      const g = new THREE.BufferGeometry();
+      for (const [n, a] of Object.entries(o.geometry.attributes)) g.setAttribute(n, toFloat(a));
+      if (o.geometry.index) g.setIndex(Array.from(o.geometry.index.array));
+      const m = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(m);
+      if (m.determinant() < 0) flipWinding(g);           // mirrored objects: keep their faces pointing out
+      return g;
+    });
+    const g = mergeGeometries(geos, false); if (!g) continue;
+    geos.forEach(x => x.dispose());
+    const mesh = new THREE.Mesh(g, list[0].material); mesh.name = 'merged';
+    root.add(mesh); mesh.scale.setScalar(1);             // root's own scale applies, as it did to the parts
+    for (const o of list) { o.removeFromParent(); merged++; }
+  }
+  // empty groups left behind
+  const empty = []; root.traverse(o => { if (!o.isMesh && o !== root && !o.children.length && !keep.has(o)) empty.push(o); });
+  empty.forEach(o => o.removeFromParent());
+
+  // ─── step two: full-size textures and lightmaps, swapped in over the small ones ───
+  async function upgrade(onStep) {
+    const uses = new Map();                            // small texture -> [[material, slot]]
+    root.traverse(o => { if (!o.isMesh) return; for (const mm of [].concat(o.material)) for (const slot of ['map', 'lightMap']) {
+      const t = mm[slot]; if (t) (uses.get(t) || uses.set(t, []).get(t)).push([mm, slot]); } });
+    const jobs = [];
+    for (const [t, list] of uses) {
+      const pi = loPages.indexOf(t);
+      const url = pi >= 0 ? WEB + `lm/p${pi}.ktx2` : /^t\d+$/.test(t.name) ? WEB + `tex/${t.name}.ktx2` : null;
+      if (url) jobs.push([t, list, url]);
+    }
+    let done = 0;
+    const run = async ([t, list, url]) => {
+      const hi = await kt.loadAsync(asset(url));
+      for (const k of ['wrapS', 'wrapT', 'channel', 'flipY', 'matrixAutoUpdate']) hi[k] = t[k];
+      hi.repeat.copy(t.repeat); hi.offset.copy(t.offset); hi.center.copy(t.center); hi.rotation = t.rotation; hi.matrix.copy(t.matrix);
+      hi.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); hi.name = t.name;
+      for (const [mm, slot] of list) mm[slot] = hi;
+      root.traverse(o => { if (o.userData.baseMap === t) o.userData.baseMap = hi; });
+      t.dispose(); onStep?.(++done / jobs.length); redraw?.();
+    };
+    for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(run));   // four at a time
+  }
+  return { root, applyFinishes, showRoof, upgrade, stats: { merged } };
+}
+
+// a float copy of any (quantized, interleaved) attribute
+function toFloat(a) {
+  const n = a.count, k = a.itemSize, out = new Float32Array(n * k), get = ['getX', 'getY', 'getZ', 'getW'];
+  for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) out[i * k + j] = a[get[j]](i);
+  return new THREE.BufferAttribute(out, k);
+}
+function flipWinding(g) {
+  if (!g.index) { const idx = []; for (let i = 0; i < g.attributes.position.count; i++) idx.push(i); g.setIndex(idx); }
+  const ix = g.index.array; for (let i = 0; i < ix.length; i += 3) { const t = ix[i + 1]; ix[i + 1] = ix[i + 2]; ix[i + 2] = t; }
 }
 
 

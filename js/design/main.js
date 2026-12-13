@@ -1,5 +1,6 @@
 // 310 Duncaster — interior design planner: 2D plan <-> 3D room view, schemes saved to the repo.
 import { createPlan } from './plan2d.js';
+import { asset } from './assets.js';
 import { roomAt } from './geom.js';
 import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme, uid,
   listViews, saveView, deleteView } from './store.js';
@@ -8,7 +9,7 @@ import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeMo
 const $ = s => document.querySelector(s);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-const plan = await (await fetch('data/design/ground.json')).json();
+const plan = await (await fetch(asset('data/design/ground.json'))).json();
 const svg = $('#plan');
 let view3d = null, view = '2d';
 
@@ -70,7 +71,7 @@ $('#dims-toggle').onclick = () => {
 
 // room picker
 const sel = $('#room-select');
-const ROOMS = ['great', 'kitchen', 'dining', 'game', 'veranda'].map(id => plan.rooms.find(r => r.id === id)).filter(Boolean);
+const ROOMS = (plan.designRooms || plan.rooms.filter(r => !r.outdoor).map(r => r.id)).map(id => plan.rooms.find(r => r.id === id)).filter(Boolean);
 sel.innerHTML = `<option value="">Whole floor</option>` + ROOMS.map(r => `<option value="${r.id}">${r.name}</option>`).join('');
 function chooseRoom(id) {
   const r = plan.rooms.find(q => q.id === id) || null;
@@ -149,6 +150,7 @@ async function setView(v, cam) {
       const { createView3d } = await import('./view3d.js');
       view3d = createView3d($('#stage3d'), plan);
       view3d.hooks.onMeasure = m => ($('#hint').textContent = m);
+      view3d.hooks.onSharpen = (f, done) => { if (view === '3d' && !measuring) $('#hint').textContent = done ? 'Drag to orbit · pinch to zoom · two fingers to pan' : `Sharpening textures… ${Math.round(f * 100)}%`; };
       view3d.hooks.onLoad = (f, ok) => {
         if (ok === undefined) { if (view === '3d' && !measuring) $('#hint').textContent = `Loading the full model… ${Math.round(f * 100)}%`; return; }
         if (ok === false) toast('Could not load the detailed model — showing the simple one', 5000);
@@ -232,6 +234,20 @@ function setMeasuring(on) {
 $('#measure-btn').onclick = () => setMeasuring(!measuring);
 $('#measure-clear').onclick = () => view3d.clearMeasures();
 
+// a high-resolution picture of the 3D view: the share sheet on a phone (Save Image), a download on a computer
+$('#photo-btn').onclick = async () => {
+  if (!view3d) return;
+  toast('Rendering…', 0);
+  try {
+    const blob = await view3d.snapshot(), name = `${(state.scheme.name || 'design').replace(/[^\w -]+/g, '')} - ${roomName(sel.value)}.png`;
+    const file = new File([blob], name, { type: 'image/png' });
+    $('#toast').hidden = true;
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file], title: name }); } catch (e) { /* cancelled */ } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Picture saved');
+  } catch (e) { toast('Could not render the picture', 4000); console.error(e); }
+};
+
 // keyboard (computer)
 addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select')) return;
@@ -256,3 +272,8 @@ hint();
 loadViews();
 
 $('#furn-btn').onclick = () => furnitureOverview(state.scheme, plan, roomAt);
+
+// offline + instant repeat visits: the service worker keeps the versioned 3D assets (design-sw.js)
+if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('design-sw.js', { scope: './design' }).catch(() => {});
+// smoke test hook (tools/smoke_test.mjs): ?smoke exposes the 3D view's numbers
+if (new URLSearchParams(location.search).has('smoke')) window.__design = { setView, get view3d() { return view3d; }, state };

@@ -5,8 +5,9 @@ import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { shape3d, mat } from './catalog.js';
+import { mat } from './shapes/common.js';
+import { createFurnisher } from './furnish.js';
+import { asset } from './assets.js';
 import { roomAt, roomBounds, fmtFtIn } from './geom.js';
 import { roomFinish } from './finishes.js';
 import { state } from './store.js';
@@ -52,9 +53,9 @@ export function createView3d(host, plan) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), mat('#a7a7a5', { roughness: 1 }));
   ground.rotation.x = -Math.PI / 2; ground.position.set(34, -0.02, -38); scene.add(ground);
 
-  let detailed = null;
+  let detailed = null, upgraded = false;
   function buildHouse() {
-    if (detailed) { detailed.applyFinishes(state.scheme); dirty = true; return; }
+    if (detailed) { detailed.applyFinishes(state.scheme); envSoon(); dirty = true; return; }
     house.traverse(o => o.geometry?.dispose()); house.clear();
     // floors, per room
     for (const r of plan.rooms) {
@@ -89,17 +90,50 @@ export function createView3d(host, plan) {
   }
 
   const texCache = new Map();
-  const tex = src => { if (!src) return null; if (!texCache.has(src)) { const t = new THREE.TextureLoader().load(src, () => (dirty = true));
+  const tex = src => { if (!src) return null; if (!texCache.has(src)) { const t = new THREE.TextureLoader().load(/^data:/.test(src) ? src : asset(src), () => (dirty = true));
     t.colorSpace = THREE.SRGBColorSpace; texCache.set(src, t); } return texCache.get(src); };
+  // furniture: shared templates (one draw per material per kind of piece), baked occlusion and contact shadows
+  const furnisher = createFurnisher({ renderer, clip, redraw: () => (dirty = true) });
   function buildFurniture() {
-    furn.traverse(o => o.geometry?.dispose()); furn.clear();
-    for (const p of state.scheme.pieces) {
-      const g = shape3d(p, ['rug', 'round_rug', 'art', 'tv'].includes(p.type) ? tex(p.photo) : null);
-      g.position.copy(T(p.x, p.y, p.z || 0)); g.rotation.y = -p.rot * Math.PI / 180; g.userData.piece = p.id;
-      g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); o.material.clippingPlanes = [clip]; } });
+    furn.clear();                                       // geometry belongs to the shared templates
+    const photoFor = p => (['rug', 'round_rug', 'art', 'tv'].includes(p.type) ? tex(p.photo) : null);
+    for (const g of furnisher.build(state.scheme.pieces, photoFor, buildFurniture)) {
+      const p = state.scheme.pieces.find(q => q.id === g.userData.piece);
+      g.position.copy(T(p.x, p.y, p.z || 0)); g.rotation.y = -p.rot * Math.PI / 180;
       furn.add(g);
     }
     dirty = true;
+  }
+
+  // ─── reflections: the room as baked, captured from its middle, so brass, glass and stone mirror the real room ───
+  let envRT = null, envTimer = 0, pmrem = null;
+  const cubeRT = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+  const cubeCam = new THREE.CubeCamera(0.3, 400, cubeRT);
+  function captureEnv() {
+    if (!detailed) return;
+    const [x0, y0, x1, y1] = room ? roomBounds(room) : roomBounds(plan.rooms.find(r => r.id === 'great') || plan.rooms[0]);
+    cubeCam.position.copy(T((x0 + x1) / 2, (y0 + y1) / 2, 4.5));
+    const vis = [furn.visible, meas.visible], c = clip.constant, env = scene.environment;
+    furn.visible = meas.visible = false; clip.constant = 1000; detailed.showRoof(true); scene.environment = null;
+    cubeCam.update(renderer, scene);
+    [furn.visible, meas.visible] = vis; clip.constant = c; detailed.showRoof(mode === 'eye'); scene.environment = env;
+    pmrem ||= new THREE.PMREMGenerator(renderer);
+    const next = pmrem.fromCubemap(cubeRT.texture);
+    envRT?.dispose(); envRT = next; scene.environment = envRT.texture; dirty = true;
+  }
+  const envSoon = () => { clearTimeout(envTimer); envTimer = setTimeout(captureEnv, 250); };
+
+  // ─── "Photo": the current view at print size, supersampled 2x2, as a PNG ───
+  async function snapshot() {
+    const w = host.clientWidth, h = host.clientHeight, out = Math.min(2, 4096 / (2 * Math.max(w, h)));
+    const W = Math.round(w * out * 2), H = Math.round(h * out * 2);
+    const pr = renderer.getPixelRatio();
+    renderer.setPixelRatio(1); renderer.setSize(W, H, false); labels.domElement.hidden = true; camera.aspect = W / H; camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+    const cv = document.createElement('canvas'); cv.width = W / 2; cv.height = H / 2;
+    const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(renderer.domElement, 0, 0, W / 2, H / 2);
+    renderer.setPixelRatio(pr); size(); labels.domElement.hidden = false; renderer.render(scene, camera);
+    return new Promise(r => cv.toBlob(r, 'image/png'));
   }
 
   // ─── cameras ───
@@ -124,6 +158,7 @@ export function createView3d(host, plan) {
     flyTo(new THREE.Vector3(...v.pos), new THREE.Vector3(...v.tgt), animate);
   }
   function frame(r, m = mode, animate = true) {
+    if (r !== room) envSoon();
     room = r; setMode(m);
     const [x0, y0, x1, y1] = r ? roomBounds(r) : plan.bounds;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, span = Math.max(x1 - x0, y1 - y0);
@@ -209,17 +244,19 @@ export function createView3d(host, plan) {
   buildHouse(); buildFurniture();
 
   // swap the quick box house for the full model when it arrives
-  loadDetailed({ clip, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
+  loadDetailed({ clip, renderer, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
     detailed = d;
     house.visible = false; ceilings.visible = false; ground.position.y = -0.05;
     scene.add(d.root); d.applyFinishes(state.scheme); d.showRoof(mode === 'eye');
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;   // the renders: AgX, +0.6 EV
     scene.background = new THREE.Color('#e4e4e2');
     // live light for what isn't baked (frames, rails, trees, furniture): soft room reflections + a warm sun
-    const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.55;
+    scene.environmentIntensity = 0.8;
     hemi.intensity = 0.7; sun.intensity = 1.6; fill.intensity = 0.2;
     hooks.onLoad?.(1, true); dirty = true;
+    captureEnv();
+    d.upgrade(f => hooks.onSharpen?.(f)).then(() => { upgraded = true; captureEnv(); hooks.onSharpen?.(1, true); })
+      .catch(e => console.warn('full-size textures', e));
   }).catch(e => { console.error(e); hooks.onLoad?.(1, false); });
 
   return {
@@ -229,6 +266,10 @@ export function createView3d(host, plan) {
     hide() { running = false; },
     frame, rebuildHouse: buildHouse, rebuildFurniture: buildFurniture,
     setMeasuring(on) { measuring = on; if (!on && dot) { meas.remove(dot); first = null; dot = null; } dirty = true; },
-    clearMeasures, get mode() { return mode; },
+    clearMeasures, get mode() { return mode; }, snapshot,
+    stats() { renderer.info.autoReset = true; renderer.render(scene, camera); const i = renderer.info;
+      return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries,
+        detailed: !!detailed, upgraded, env: !!envRT, bakesPending: furnisher.pending, pieces: furn.children.length,
+        shadows: furn.children.filter(g => g.children.some(c => c.userData.shadow)).length }; },
   };
 }
