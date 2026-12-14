@@ -14,6 +14,7 @@ export const FLOORS = [
 ];
 export const PAINTS = [
   { id: 'alabaster', label: 'SW 7008 Alabaster', color: '#edeae0' },     // owner, 10 Dec 2026: every wall downstairs
+  { id: 'northern_cliffs', label: 'BM 1536 Northern Cliffs', color: '#bab5a7' },   // owner, 13 Dec 2026: dining walls + shelves
   { id: 'warm_white', label: 'Warm white', color: '#f2eee6' },
   { id: 'bright_white', label: 'Bright white', color: '#f8f8f6' },
   { id: 'greige', label: 'Greige', color: '#d9d1c3' },
@@ -28,11 +29,12 @@ export const PAINTS = [
 export const FLOOR = Object.fromEntries(FLOORS.map(f => [f.id, f]));
 export const PAINT = Object.fromEntries(PAINTS.map(f => [f.id, f]));
 
+const DEFAULT_PAINT = { garage: 'bright_white', dining: 'northern_cliffs' };
 const DEFAULT_FLOOR = { bath2: 'tile_light', powder: 'oak_natural', porch: 'limestone', garage: 'concrete', veranda: 'limestone' };
 export function roomFinish(scheme, roomId) {
   const f = scheme.finishes?.[roomId] || {};
   const floor = f.floor || DEFAULT_FLOOR[roomId] || 'oak_natural';
-  const paint = f.paint || (roomId === 'garage' ? 'bright_white' : 'alabaster');
+  const paint = f.paint || DEFAULT_PAINT[roomId] || 'alabaster';
   return {
     floor, paint,
     floorColor: f.floorColor || FLOOR[floor]?.color || '#c9a57a',
@@ -41,4 +43,4 @@ export function roomFinish(scheme, roomId) {
 }
 
 // the detailed model's wall layer when a scheme leaves a room alone: Alabaster, except the garage and porch
-export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : PAINT.alabaster.color);
+export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : rid === 'dining' ? PAINT.northern_cliffs.color : PAINT.alabaster.color);
