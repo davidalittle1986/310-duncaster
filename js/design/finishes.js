@@ -11,10 +11,17 @@ export const FLOORS = [
   { id: 'marble', label: 'Marble', color: '#eeece8' },
   { id: 'carpet', label: 'Carpet, oatmeal', color: '#cbbfa8' },
   { id: 'concrete', label: 'Concrete', color: '#a7a49e' },
+  { id: 'checker_stone', label: 'Brittany Gray / Avalon Beige checker', color: '#a59d8f' },   // presentation, pantry
+  { id: 'avalon_beige', label: 'Avalon Beige limestone 16×24', color: '#cbbea8' },          // mudroom
+  { id: 'thassos_mosaic', label: 'Thassos + green marble mosaic', color: '#dfe3dc' },       // bath 2
+  { id: 'roman_vanilla', label: 'Vanilla travertine, Roman pattern', color: '#ece2cf' },     // veranda
 ];
 export const PAINTS = [
   { id: 'alabaster', label: 'SW 7008 Alabaster', color: '#edeae0' },     // owner, 10 Dec 2026: every wall downstairs
   { id: 'northern_cliffs', label: 'BM 1536 Northern Cliffs', color: '#bab5a7' },   // owner, 13 Dec 2026: dining walls + shelves
+  { id: 'natural_cream', label: 'BM OC-14 Natural Cream', color: '#dad5c6' },        // presentation: guest quarters, kitchen
+  { id: 'french_toile', label: 'BM CSP-595 French Toile', color: '#a2b0b7' },        // presentation: game room cabinetry
+  { id: 'boothbay_gray', label: 'BM HC-165 Boothbay Gray', color: '#aab2b0' },       // presentation: guest wardrobe
   { id: 'warm_white', label: 'Warm white', color: '#f2eee6' },
   { id: 'bright_white', label: 'Bright white', color: '#f8f8f6' },
   { id: 'greige', label: 'Greige', color: '#d9d1c3' },
@@ -29,8 +36,10 @@ export const PAINTS = [
 export const FLOOR = Object.fromEntries(FLOORS.map(f => [f.id, f]));
 export const PAINT = Object.fromEntries(PAINTS.map(f => [f.id, f]));
 
-const DEFAULT_PAINT = { garage: 'bright_white', dining: 'northern_cliffs' };
-const DEFAULT_FLOOR = { bath2: 'tile_light', powder: 'oak_natural', porch: 'limestone', garage: 'concrete', veranda: 'limestone' };
+// owner, 13 Dec 2026: room colours and floors from the designer's presentation (Final Full Home Presentation V5)
+const DEFAULT_PAINT = { garage: 'bright_white', dining: 'northern_cliffs', pantry: 'northern_cliffs', quarters: 'natural_cream' };
+export const MODEL_FLOOR = { pantry: 'checker_stone', mud: 'avalon_beige', bath2: 'thassos_mosaic' };
+const DEFAULT_FLOOR = { ...MODEL_FLOOR, powder: 'oak_natural', porch: 'limestone', garage: 'concrete', veranda: 'roman_vanilla' };
 export function roomFinish(scheme, roomId) {
   const f = scheme.finishes?.[roomId] || {};
   const floor = f.floor || DEFAULT_FLOOR[roomId] || 'oak_natural';
@@ -43,4 +52,7 @@ export function roomFinish(scheme, roomId) {
 }
 
 // the detailed model's wall layer when a scheme leaves a room alone: Alabaster, except the garage and porch
-export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : rid === 'dining' ? PAINT.northern_cliffs.color : PAINT.alabaster.color);
+export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : PAINT[DEFAULT_PAINT[rid]]?.color || PAINT.alabaster.color);
+// painted cabinetry that keeps its own colour whatever the walls are
+export const MODEL_CABINET = { mud: PAINT.northern_cliffs.color, bath2: PAINT.northern_cliffs.color, game: PAINT.french_toile.color,
+  quarters: PAINT.boothbay_gray.color };

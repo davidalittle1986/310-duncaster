@@ -48,5 +48,25 @@
   "tile": 9.8425,
   "along": "Y",
   "wrap": "mirror"
+ },
+ "checker_stone": {
+  "tile": 3.7712,
+  "along": "Y",
+  "wrap": "repeat"
+ },
+ "avalon_beige": {
+  "tile": 16.0,
+  "along": "Y",
+  "wrap": "repeat"
+ },
+ "thassos_mosaic": {
+  "tile": 1.0,
+  "along": "Y",
+  "wrap": "repeat"
+ },
+ "roman_vanilla": {
+  "tile": 8.0,
+  "along": "Y",
+  "wrap": "repeat"
  }
 }

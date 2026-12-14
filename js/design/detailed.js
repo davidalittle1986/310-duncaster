@@ -8,7 +8,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { PAINT, modelPaint } from './finishes.js';
+import { PAINT, modelPaint, MODEL_FLOOR, MODEL_CABINET } from './finishes.js';
+import { buildSconces } from './sconces.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -103,7 +104,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   const hidden = [];
   root.traverse(o => { if (/^(Ground|Treeline_\d+|Oak_)/.test(o.name)) hidden.push(o); });
   hidden.forEach(o => o.removeFromParent());
-  const convCache = new Map(), SPECIAL = /^(Pool_Water|Yard_Plants|FrameTV_Screen|Wallpaper__dining|Stair_Treads|Veranda_Roof)/;
+  const convCache = new Map(), SPECIAL = /^(Veranda_Floor|Pool_Water|Yard_Plants|FrameTV_Screen|Wallpaper__dining|Stair_Treads|Veranda_Roof)/;
   const owner = o => (lm.maps[o.name] ? o.name : (o.parent && lm.maps[o.parent.name] ? o.parent.name : null));
   root.traverse(o => {
     if (!o.isMesh) return;
@@ -151,6 +152,19 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       }
       if (m.name === 'BubblerFoam') return new THREE.MeshStandardMaterial({ name: m.name, color: '#f4fbff', roughness: 0.3,
         transparent: true, opacity: 0.3, depthWrite: false, clippingPlanes: [clip] });     // soft foam, not white domes
+      if (name === 'Veranda_Floor' && file) {          // Roman-pattern tumbled Vanilla travertine pavers (presentation p.10)
+        return neutralLight(new THREE.MeshBasicMaterial({ name: 'VerandaPavers', map: floorMap('roman_vanilla').clone(), lightMap: lmPage(file),
+          lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));   // no blue sky cast on the ivory stone
+      }
+      if (/^paint_bluegrey__/.test(m.name) && file) {   // painted cabinetry: French Toile in the game room (split per room below)
+        const pm = neutralLight(new THREE.MeshBasicMaterial({ name: m.name, lightMap: lmPage(file), lightMapIntensity: intensity,
+          side: THREE.FrontSide, clippingPlanes: [clip] }));
+        paintTone(pm.color, MODEL_CABINET.game); return pm;
+      }
+      if (/^paint_slate__/.test(m.name) && name === 'GameRoom_Ceiling' && file) {   // game room ceiling: SW Alabaster (p.36)
+        return neutralLight(new THREE.MeshBasicMaterial({ name: m.name, color: PAINT.alabaster.color, lightMap: lmPage(file),
+          lightMapIntensity: intensity, side: THREE.FrontSide, clippingPlanes: [clip] }));
+      }
       if (!file) { m.clippingPlanes = [clip]; return m; }
       if (m.map && /^OakFloor__z$/.test(m.name)) { m.map.center.set(0.5, 0.5); m.map.rotation = Math.PI / 2; }
       if (/^OakFloorY__/.test(m.name)) {               // owner, 13 Dec 2026: random 4-12 ft boards (tools/make_oak_floor.py)
@@ -170,6 +184,12 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     o.material = Array.isArray(o.material) ? o.material.map(cconv) : cconv(o.material);
     if (file) toAtlas(o, key, file);
     if (name === 'FrameTV_Screen' || name === 'Wallpaper__dining') planarUV(o.geometry, name === 'FrameTV_Screen');
+    if (name === 'Veranda_Floor') {                    // pavers in world feet: one 8 ft pattern repeat
+      const P = o.geometry.attributes.position, uv = new Float32Array(P.count * 2), v = new THREE.Vector3();
+      o.updateWorldMatrix(true, false); o.material.map.repeat.set(1, 1); o.material.map.needsUpdate = true;
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); uv[2 * i] = v.x / 8; uv[2 * i + 1] = v.z / 8; }
+      o.geometry = o.geometry.clone(); o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    }
     if (name === 'Pool_Water') {                       // ripple map in world feet: one 4 ft wave tile
       const P = o.geometry.attributes.position, uv = new Float32Array(P.count * 2), v = new THREE.Vector3();
       o.updateWorldMatrix(true, false);
@@ -189,7 +209,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   function applyFinishes(scheme) {
     const fin = scheme.finishes || {};
     for (const [rid, meshes] of Object.entries(layers.floor)) {
-      const id = fin[rid]?.floor;
+      const id = fin[rid]?.floor || MODEL_FLOOR[rid];
       for (const o of meshes) {
         o.visible = !!id;
         if (id) { o.material.map = floorMap(id) || o.userData.baseMap; o.material.needsUpdate = true; }
@@ -204,23 +224,31 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     }
     for (const [rid, meshes] of Object.entries(layers.trim)) {   // built-ins painted with the room's walls
       const f = fin[rid] || {}, col = f.paintColor || PAINT[f.paint]?.color || modelPaint(rid);
-      for (const o of meshes) paintTone(o.material.color, col || PAINT.alabaster.color);
+      for (const o of meshes) paintTone(o.material.color, o.userData.fixedPaint || col || PAINT.alabaster.color);
     }
   }
   // owner, 13 Dec 2026: the dining room's built-in shelves and the window returns are painted with its walls
   // (Benjamin Moore 1536 Northern Cliffs), not the white of the trim elsewhere. The built-ins are one object for the
   // whole house, so the part inside the room is split off by triangle and follows the room's paint.
-  const PAINT_WITH_WALLS = { dining: /^(Builtins|Walls_Exterior)$/ };
+  // Owner, 13 Dec 2026, from the presentation:
+  //   - the pantry and guest quarters are painted on all surfaces (Northern Cliffs, Natural Cream), so they follow the walls;
+  //   - the mudroom and bath 2 cabinetry is Northern Cliffs over Alabaster walls (fixed);
+  //   - the guest wardrobe is Boothbay Gray.
+  const PAINT_WITH_WALLS = {
+    dining: { re: /^(Builtins|Walls_Exterior)$/, M: 1.6 },   // the shelf wall's end bay runs a little past the room's outline
+    pantry: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 }, quarters: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 },
+    mud: { re: /^Builtins$/, M: 0.25, fixed: true }, bath2: { re: /^Builtins$/, M: 0.25, fixed: true },
+  };
+  const splitPieces = new Set();
   root.updateMatrixWorld(true);
-  for (const [rid, objRe] of Object.entries(PAINT_WITH_WALLS)) {
+  for (const [rid, { re: objRe, M, fixed }] of Object.entries(PAINT_WITH_WALLS)) {
     const rm = plan?.rooms.find(r => r.id === rid); if (!rm) continue;
-    const M = 1.6;                                       // the shelf wall's end bay runs a little past the room's outline
     const pw = root.getObjectByName(`Wallpaper__${rid}`);   // the papered wall keeps white trim and wainscot
     const pwb = pw ? new THREE.Box3().setFromObject(pw).expandByScalar(0.6) : null;
     const inRoom = (x, z) => rm.rects.some(([a, b, c, d]) => x > a - M && x < c + M && -z > b - M && -z < d + M)
       && !(pwb && x > pwb.min.x && x < pwb.max.x && z > pwb.min.z && z < pwb.max.z);
     const found = [];
-    root.traverse(o => { if (o.isMesh && (objRe.test(o.name) || objRe.test(o.parent?.name || '')) && !Array.isArray(o.material)
+    root.traverse(o => { if (o.isMesh && !splitPieces.has(o) && (objRe.test(o.name) || objRe.test(o.parent?.name || '')) && !Array.isArray(o.material)
       && /^(fin_paint|WhiteInterior)__/.test(o.material.name)) found.push(o); });
     for (const o of found) {
       const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
@@ -231,8 +259,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       }
       if (!ins.length) continue;
       const part = idxs => { const ng = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) ng.setAttribute(n, a); ng.setIndex(idxs); return ng; };
-      const m = neutralLight(o.material.clone()); paintTone(m.color, modelPaint(rid) || PAINT.alabaster.color);
-      const piece = new THREE.Mesh(part(ins), m); piece.name = `${o.name}__${rid}`;
+      const fixedPaint = fixed ? MODEL_CABINET[rid] : null;
+      const m = neutralLight(o.material.clone()); paintTone(m.color, fixedPaint || modelPaint(rid) || PAINT.alabaster.color);
+      const piece = new THREE.Mesh(part(ins), m); piece.name = `${o.name}__${rid}`; piece.userData.fixedPaint = fixedPaint; splitPieces.add(piece);
       piece.position.copy(o.position); piece.quaternion.copy(o.quaternion); piece.scale.copy(o.scale); o.parent.add(piece);
       (layers.trim[rid] ||= []).push(piece);
       if (outs.length) o.geometry = part(outs); else o.removeFromParent();
@@ -332,6 +361,29 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const pr = pleachedRow(fb.min.x + 0.6, fb.max.x - 0.6, fb.min.z + 1.5, clip);
     pr.scale.setScalar(FT); pr.userData.veranda = true; root.add(pr);
   }
+  // the guest quarters' wardrobe shares the game room's painted-cabinet material: split it off in Boothbay Gray
+  const qr = plan?.rooms.find(r => r.id === 'quarters');
+  if (qr) {
+    const inQ = (x, z) => qr.rects.some(([a, b, c, d]) => x > a - 0.6 && x < c + 0.6 && -z > b - 0.6 && -z < d + 0.6);
+    const found = []; root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^paint_bluegrey__/.test(o.material.name)) found.push(o); });
+    for (const o of found) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const v = new THREE.Vector3(), c = new THREE.Vector3(), ins = [], outs = [];
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); (inQ(c.x, c.z) ? ins : outs).push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!ins.length) continue;
+      const part = ix => { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(g.attributes)) ng.setAttribute(n, at); ng.setIndex(ix); return ng; };
+      const m = neutralLight(o.material.clone()); paintTone(m.color, MODEL_CABINET.quarters);   // clone() drops the shader hook
+      const w = new THREE.Mesh(part(ins), m); w.name = o.name + '__quarters';
+      w.position.copy(o.position); w.quaternion.copy(o.quaternion); w.scale.copy(o.scale); o.parent.add(w);
+      if (outs.length) o.geometry = part(outs); else o.removeFromParent();
+    }
+  }
+  // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
+  { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
+
   // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
   const roof = [];
   root.traverse(o => { if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling|Veranda_Ceiling|Veranda_Roof|Floor2_Structure|Porte_Cochere)$/.test(o.name)) roof.push(o); });
