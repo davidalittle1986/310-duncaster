@@ -208,7 +208,9 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .furn-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 .furn-head h2 { font-family: 'Playfair Display', serif; font-weight: 400; font-size: 1.3rem; }
 .furn-head small { color: var(--muted); font-size: 0.8rem; }
-.furn-room { font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.furn-room { font-size: 0.8rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text);
+  margin: 28px 0 4px; padding-top: 16px; border-top: 1px solid var(--border); }
+.furn-head + .furn-room { margin-top: 8px; padding-top: 0; border-top: 0; }
 .furn-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: center; padding: 8px 0;
   border-top: 1px solid var(--border); }
 .furn-item img, .furn-item .nophoto { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: #fff; border: 1px solid var(--border); }

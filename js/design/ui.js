@@ -345,7 +345,7 @@ export async function furnitureOverview(scheme, plan, roomAt) {
       html += `<div class="furn-item">${img ? `<img src="${e(img)}" alt="" loading="lazy">` : '<i class="nophoto"></i>'}
         <div><b>${e(info.title || p.name)}<span class="furn-qty">×${g.n}</span></b>
         <span>${e(brand)}${info.finish ? ' · ' + e(info.finish) : ''} · ${inch(p.w)} w × ${inch(p.d)} d × ${inch(p.h)} h${rooms}</span></div>
-        ${p.url ? `<a class="go" href="${e(p.url)}" target="_blank" rel="noopener">View ↗</a>` : '<span></span>'}</div>`;
+        ${p.url ? `<a class="go" href="${e(p.url)}" target="_blank" rel="noopener">Link ↗</a>` : '<span></span>'}</div>`;
     }
   }
   if (!groups.size) html += '<p>No furniture placed in this design yet.</p>';
