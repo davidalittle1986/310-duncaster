@@ -90,7 +90,7 @@ export function sideSprayer() {
 export function buildPantrySink(clip, { stoneMap } = {}) {
   const cp = { clippingPlanes: [clip] }, g = new THREE.Group(); g.name = 'PantrySink';
   const X0 = 31.53, X1 = 33.62, Z0 = -48.60, Z1 = -42.95, Y0 = 2.92, Y1 = 3.05, bt = 0.02;
-  const zc = -44.97, SW = 25 / 12, SD = 16 / 12, sx = X1 - 3 / 12 - SD / 2;
+  const zc = -45.755, SW = 25 / 12, SD = 16 / 12, sx = X1 - 3 / 12 - SD / 2;
   const sh = new THREE.Shape();
   sh.moveTo(X0, -Z1 - bt); sh.lineTo(X1 - bt, -Z1 - bt); sh.lineTo(X1 - bt, -Z0 + bt); sh.lineTo(X0, -Z0 + bt); sh.closePath();
   const hole = new THREE.Path();

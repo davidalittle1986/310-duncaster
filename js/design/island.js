@@ -2,10 +2,14 @@
 // Rift white oak in a soft greige stain, furniture-style: inset doors and drawers in a face frame, each panel framed
 // by an applied rounded moulding with darker glaze in its profile, reeded top drawers, a moulded plinth on the
 // seating side and ends, a recessed toe with ogee bracket feet on the working side.
-//   working side (faces the range, +x):  doors | drawers | dishwasher panel | sink-base doors | drawers  (north to south)
-//   seating side (-x, under the overhang): six full-height raised panels
-//   south end: a reeded drawer over a pair of doors;  north end: two raised panels
-// Owner, 14 Dec 2026: the north end cabinet is back (plan y 23.87-25.99) - the only overhang is the seating side.
+// Owner's second set of site photos (14 Dec 2026, afternoon):
+//   working side (faces the range, +x), south to north: reeded drawer over two drawers | sink-base door pair (full
+//     height, centred on the range) | dishwasher panel | a narrow stack of three drawers
+//   seating side (-x): full-height raised panels on a moulded plinth, under a 16.5 in overhang
+//   south end: a reeded drawer over a pair of doors, under a 16.5 in overhang (owner: both overhangs 16.5 in, base
+//     cabinet face to stone edge)
+//   north end: runs the full width of the top - a short wing fills the seating overhang there - with a reeded drawer
+//     across it over a pair of wide doors; the wing shows a raised panel to the seating side and to the knee space
 // The stone top, sink wall and stools stay the model's. Everything merges to a handful of draws.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -14,7 +18,13 @@ import { roundRect, basin, mainFaucet, roFaucet, soapDispenser, airGap } from '.
 // owner, 14 Dec 2026 (site photo): the island was set 52 in off the range wall's base cabinets (front at x 31.19),
 // 11.4 in further than the drawings - the whole island moves that much toward the seating side
 export const ISLAND_DX = (31.19 - 52 / 12) - 27.81;
-const X0 = 24.14 + ISLAND_DX, X1 = 27.81 + ISLAND_DX, ZS = -34.52, ZN = -23.87, TOP = 2.92;   // base footprint and the stone's underside
+const OH = 16.5 / 12;                                   // the overhangs, seating side and south end
+const TX1 = 27.98 + ISLAND_DX, TZ0 = -34.69, TZ1 = -23.70;  // the stone: working edge, south and north ends (the model's)
+const X0 = 24.14 + ISLAND_DX, X1 = 27.81 + ISLAND_DX, ZS = TZ0 + OH, ZN = -23.87, TOP = 2.92;   // base footprint and the stone's underside
+const TX0 = X0 - OH;                                     // the stone's seating edge
+const WX0 = TX0 + (TZ1 - ZN), WL = 1.5;                  // the north wing: out to within the top's edge reveal, 18 in long
+export const ISLAND_ZS_PLAN = -ZS;
+const RANGE_Z = -28.90;   // the 60 in range's centre line (ground.json: plan y 26.40-31.40)
 const PL = 0.36, OPEN0 = 0.46, OPEN1 = 2.80, ST = 0.125, GAP = 0.012;  // plinth height, openings, stile width, reveal
 
 export function buildIsland(clip, { oakMap, stoneMap } = {}) {
@@ -115,10 +125,11 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
     og.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(keep.length / 3 * 2), 2));   // so it merges with the other flat-colour parts
     g.add(new THREE.Mesh(og, new THREE.MeshBasicMaterial({ color: '#3b3128', ...cp }))); }
 
-  { // working side, north to south: drawer stack | dishwasher panel | sink-base pair | drawer stack
+  { // working side, north to south (u runs south): three-drawer stack | dishwasher panel | sink-base pair | reeded stack
+    // (owner, 14 Dec 2026: sink on the range's centre line, z -28.90; the cuts put the sink base's centre there)
     const F = face(X1, cz, 1, 0, LEN); toeAndFeet(F);
-    const [n0, a, b, c, d] = frame(F, [2.0, 1.65, 2.0, 2.9, 1.65], { corner: 0.16 }); sinkSpan = c;
-    for (const [u0, u1] of [a, d]) {                                                         // reeded drawer over two drawers
+    const [n0, b, c, a] = frame(F, [1.12, 2.0, 3.0, 2.63], { corner: 0.16 }); sinkSpan = c;
+    for (const [u0, u1] of [a]) {                                                            // reeded drawer over two drawers
       const h = OPEN1 - OPEN0, rd = 0.5, rest = (h - rd - 2 * ST) / 2;
       reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
       F.put(box(u0, u1, OPEN1 - rd - ST, OPEN1 - rd, -0.06, 0), parts.oak);
@@ -127,12 +138,13 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
       panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN0 + rest - GAP, 0.15);
       const m = (u0 + u1) / 2; pull(F, m, OPEN1 - rd / 2, 0.42); pull(F, m, OPEN1 - rd - ST - rest / 2, 0.42); pull(F, m, OPEN0 + rest / 2, 0.42);
     }
-    { // north bay: a reeded drawer over a pair of doors
-      const [u0, u1] = n0, rd = 0.5, m = (u0 + u1) / 2;
-      reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
-      F.put(box(u0, u1, OPEN1 - rd - ST, OPEN1 - rd, -0.06, 0), parts.oak);
-      panelFront(F, u0 + GAP, m - GAP / 2, OPEN0 + GAP, OPEN1 - rd - ST - GAP); panelFront(F, m + GAP / 2, u1 - GAP, OPEN0 + GAP, OPEN1 - rd - ST - GAP);
-      pull(F, m, OPEN1 - rd / 2, 0.55); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
+    { // north end of the run: a narrow stack of three equal drawers
+      const [u0, u1] = n0, h = (OPEN1 - OPEN0 - 2 * ST) / 3, m = (u0 + u1) / 2;
+      for (let k = 0; k < 3; k++) {
+        const v0 = OPEN0 + k * (h + ST);
+        panelFront(F, u0 + GAP, u1 - GAP, v0 + GAP, v0 + h - GAP, 0.12); pull(F, m, v0 + h / 2, 0.3);
+        if (k < 2) F.put(box(u0, u1, v0 + h, v0 + h + ST, -0.06, 0), parts.oak);
+      }
     }
     { // dishwasher: one integrated panel styled as a drawer over a door
       const [u0, u1] = b, split = OPEN1 - 0.5;
@@ -146,25 +158,27 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
       knob(F, m - 0.14, OPEN1 - 0.32); knob(F, m + 0.14, OPEN1 - 0.32);
     }
   }
-  { // seating side: five full-height raised panels on the moulded plinth
-    const F = face(X0, cz, -1, 0, LEN); plinth(F);
-    for (const [u0, u1] of frame(F, [1, 1, 1, 1, 1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
+  { // seating side, from the south end to the wing: five full-height raised panels on the moulded plinth
+    const L = ZN - WL - ZS, F = face(X0, ZS + L / 2, -1, 0, L); plinth(F);
+    for (const [u0, u1] of frame(F, [1, 1, 1, 1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
   }
-  { // south end: reeded drawer over a pair of doors
-    const F = face(cx, ZS, 0, -1, D); plinth(F);
+  const reededEnd = F => {                                    // an end: reeded drawer across, over a pair of doors
     const [[u0, u1]] = frame(F, [1]), rd = 0.5, m = (u0 + u1) / 2;
     reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
     F.put(box(u0, u1, OPEN1 - rd - ST, OPEN1 - rd, -0.06, 0), parts.oak);
     panelFront(F, u0 + GAP, m - GAP / 2, OPEN0 + GAP, OPEN1 - rd - ST - GAP); panelFront(F, m + GAP / 2, u1 - GAP, OPEN0 + GAP, OPEN1 - rd - ST - GAP);
-    pull(F, m, OPEN1 - rd / 2, 0.55); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
-  }
-  { // north end: two raised panels
-    const F = face(cx, ZN, 0, 1, D); plinth(F);
-    for (const [u0, u1] of frame(F, [1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
+    pull(F, m, OPEN1 - rd / 2, Math.min(0.9, (u1 - u0) * 0.2)); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
+  };
+  { const F = face(cx, ZS, 0, -1, D); plinth(F); reededEnd(F); }                          // south end
+  { const F = face((WX0 + X1) / 2, ZN, 0, 1, X1 - WX0); plinth(F); reededEnd(F); }        // north end, full width
+  { // the north wing's two exposed sides: one raised panel each
+    for (const F of [face(WX0, ZN - WL / 2, -1, 0, WL), face((WX0 + X0) / 2, ZN - WL, 0, -1, X0 - WX0)]) {
+      plinth(F); const [[u0, u1]] = frame(F, [1], { corner: 0.14 }); panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.2);
+    }
   }
 
-  // corner posts: a solid square stile at each corner, just proud of both faces, so the two frames meet cleanly
-  for (const [xc, sx] of [[X0, 1], [X1, -1]]) for (const [zc, sz] of [[ZS, 1], [ZN, -1]]) {
+  // corner posts: a solid square stile at each outside corner, just proud of both faces, so the two frames meet cleanly
+  for (const [xc, sx, zc, sz] of [[X0, 1, ZS, 1], [X1, -1, ZS, 1], [X1, -1, ZN, -1], [WX0, 1, ZN, -1], [WX0, 1, ZN - WL, 1]]) {
     const b = new THREE.BoxGeometry(0.17, TOP - PL, 0.17); b.translate(xc + sx * 0.08, (TOP + PL) / 2, zc + sz * 0.08); parts.oak.push(b);
   }
   // soft contact shadow on the floor round the base
@@ -176,7 +190,7 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
       const a = Math.max(0, 1 - Math.hypot(dx, dy)) ** 2; img.data[4 * (y * S + x) + 3] = Math.round(255 * a);
     }
     c.putImageData(img, 0, 0);
-    const pg = new THREE.PlaneGeometry(D + 0.9, LEN + 0.9); pg.rotateX(-Math.PI / 2); pg.translate(cx, 0.035, cz);
+    const pg = new THREE.PlaneGeometry(X1 - WX0 + 0.9, LEN + 0.9); pg.rotateX(-Math.PI / 2); pg.translate((WX0 + X1) / 2, 0.035, cz);
     const sm = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ color: '#000000', map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0.38, depthWrite: false, toneMapped: false, ...cp }));
     sm.renderOrder = -1; g.add(sm);
   }
@@ -185,8 +199,8 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
   // owner, 14 Dec 2026: a 33.5 in white undermount sink centred on the sink-base doors, 3.5 in back from the working
   // edge; behind it (left to right from the working side) the RO faucet 6 in in from the left lip, the main faucet on
   // the centre line, the soap dispenser 6 in and the air-gap button 2 in in from the right lip
-  const TX0 = 22.63 + ISLAND_DX, TX1 = 27.98 + ISLAND_DX, TZ0 = -34.69, TZ1 = -23.70, TY0 = TOP, TY1 = 3.05;
-  const zc = ZN - (sinkSpan[0] + sinkSpan[1]) / 2, SW = 31.5 / 12, SD = 16 / 12, sx = TX1 - 3.5 / 12 - SD / 2;
+  const TY0 = TOP, TY1 = 3.05;
+  const zc = RANGE_Z, SW = 31.5 / 12, SD = 16 / 12, sx = TX1 - 3.5 / 12 - SD / 2;
   {
     const bt = 0.02, sh = new THREE.Shape();
     sh.moveTo(TX0 + bt, -TZ1 - bt); sh.lineTo(TX1 - bt, -TZ1 - bt); sh.lineTo(TX1 - bt, -TZ0 + bt); sh.lineTo(TX0 + bt, -TZ0 + bt); sh.closePath();

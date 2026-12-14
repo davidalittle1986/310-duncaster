@@ -13,7 +13,8 @@ import { buildSconces } from './sconces.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
-import { buildIsland, ISLAND_DX } from './island.js';
+import { buildLockers, LOCKERS } from './mudroom.js';
+import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN } from './island.js';
 import { buildPantrySink } from './sinks.js';
 import { asset } from './assets.js';
 
@@ -235,7 +236,39 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     }
     for (const [rid, meshes] of Object.entries(layers.trim)) {   // built-ins painted with the room's walls
       const f = fin[rid] || {}, col = f.paintColor || PAINT[f.paint]?.color || modelPaint(rid);
-      for (const o of meshes) paintTone(o.material.color, o.userData.fixedPaint || col || PAINT.alabaster.color);
+      for (const o of meshes) { const c = o.userData.fixedPaint || col || PAINT.alabaster.color; if (o.userData.onPaint) o.userData.onPaint(c); else paintTone(o.material.color, c); }
+    }
+  }
+  root.updateMatrixWorld(true);
+  // owner, 14 Dec 2026: the hall's limestone runs through its doorways. The model's room floors stop at the wall lines,
+  // so the slab's oak showed in each opening; the hall's floor quad grows over the wall-thickness strips beside it
+  // (to the pantry nook and walk-in pantry on the north, the powder room on the south), its UVs carried on linearly.
+  {
+    const f = root.getObjectByName('Floor__hall1_1');
+    if (f) {
+      const g = f.geometry.index ? f.geometry.toNonIndexed() : f.geometry.clone(), P = g.attributes.position, inv = new THREE.Matrix4().copy(f.matrixWorld).invert();
+      const w = [0, 1, 2].map(i => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(f.matrixWorld));
+      // affine (x, z) -> attribute value, solved on the first triangle's corners
+      const det = (w[1].x - w[0].x) * (w[2].z - w[0].z) - (w[2].x - w[0].x) * (w[1].z - w[0].z);
+      const fit = (at, c) => { const v0 = at.getComponent(0, c), v1 = at.getComponent(1, c), v2 = at.getComponent(2, c);
+        const a = ((v1 - v0) * (w[2].z - w[0].z) - (v2 - v0) * (w[1].z - w[0].z)) / det, b = ((v2 - v0) * (w[1].x - w[0].x) - (v1 - v0) * (w[2].x - w[0].x)) / det;
+        return (x, z) => v0 + a * (x - w[0].x) + b * (z - w[0].z); };
+      const names = Object.keys(g.attributes).filter(n => n !== 'position' && n !== 'normal'), fits = names.map(n => [0, 1].map(c => fit(g.attributes[n], c)));
+      const y = w[0].y, add = { position: [], normal: [] }; names.forEach(n => add[n] = []);
+      for (const [x0, z0, x1, z1] of [[31.53, -49.07, 47.40, -48.655], [31.53, -53.38, 37.09, -52.92]])
+        for (const [x, z] of [[x0, z0], [x1, z0], [x1, z1], [x0, z0], [x1, z1], [x0, z1]]) {
+          const l = new THREE.Vector3(x, y, z).applyMatrix4(inv); add.position.push(l.x, l.y, l.z); add.normal.push(0, 1, 0);
+          names.forEach((n, k) => add[n].push(fits[k][0](x, z), fits[k][1](x, z)));
+        }
+      // the strips are laid out facing down; turn them to match the model's quad (its world winding faces up)
+      const ng = new THREE.BufferGeometry();
+      for (const n of ['position', 'normal', ...names]) { const src = g.attributes[n], it = src.itemSize, vals = [];   // decoded: the model's attributes are quantized
+        for (let i = 0; i < src.count; i++) for (let c = 0; c < it; c++) vals.push(src.getComponent(i, c));
+        ng.setAttribute(n, new THREE.Float32BufferAttribute([...vals, ...add[n]], it)); }
+      const n0 = new THREE.Vector3().subVectors(w[1], w[0]).cross(new THREE.Vector3().subVectors(w[2], w[0]));
+      if (n0.y > 0) { const A = ng.attributes; for (let i = P.count; i < A.position.count; i += 3) for (const at of Object.values(A)) { const it = at.itemSize;
+        for (let c = 0; c < it; c++) { const t = at.array[(i + 1) * it + c]; at.array[(i + 1) * it + c] = at.array[(i + 2) * it + c]; at.array[(i + 2) * it + c] = t; } } }
+      f.geometry = ng;
     }
   }
   // owner, 13 Dec 2026: the dining room's built-in shelves and the window returns are painted with its walls
@@ -514,6 +547,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     for (const o of gone) o.parent.remove(o);
     const cut = c => (c.y > 4.3 && c.y < 5.35 && ((c.x > 33.75 && c.x < 37.75 && c.z > -27.4 && c.z < -21.15) || (c.x > 33.75 && c.x < 38.0 && c.z >= -21.15 && c.z < -20.95)))
       || (c.y > 3.9 && c.y < 4.1 && c.x > 33.7 && c.x < 37.96 && c.z > -24.95 && c.z < -21.0);   // 14 Dec 2026: the winder's triangular landing tread
+    // 14 Dec 2026 (owner: no stair is at 45 degrees anywhere): the winder's skewed risers and the diagonal wall under it,
+    // which stood up through the square landing - any wall face in the corner that isn't square to the house goes
+    const skew = (c, n, m) => /^WhiteInterior__/.test(m.name) && c.x > 33.6 && c.x < 38.1 && c.z > -25.4 && c.z < -20.9 && c.y < 5.4
+      && Math.abs(n.y) < 0.5 && Math.min(Math.abs(n.x), Math.abs(n.z)) > 0.04;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), nrm = new THREE.Vector3();
     const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
     root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position) hit.push(o); });
     for (const o of hit) {
@@ -521,12 +559,31 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const keep = []; let n = 0;
       for (let t = 0; t < idx.length; t += 3) {
         c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
-        c.divideScalar(3); if (cut(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+        c.divideScalar(3); A.fromBufferAttribute(P, idx[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, idx[t + 1]).applyMatrix4(o.matrixWorld);
+        nrm.subVectors(B, A).cross(v.fromBufferAttribute(P, idx[t + 2]).applyMatrix4(o.matrixWorld).sub(A)).normalize();
+        if (cut(c) || skew(c, nrm, o.material)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
       }
       if (!n) continue;
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
     const st = buildStair(clip, { floorMap, white: PAINT.alabaster.color }); st.scale.setScalar(FT); st.userData.veranda = true; root.add(st);
+  }
+  // owner, 14 Dec 2026: the mudroom lockers read as flat slabs - out go the model's run (its painted box and the hooks
+  // hidden inside it) and in goes a detailed one (js/design/mudroom.js)
+  {
+    const { XB, XF, Z0, Z1, H } = LOCKERS, v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+    const inRun = c => c.x > XB - 0.06 && c.x < XF + 0.06 && c.z > Z0 - 0.06 && c.z < Z1 + 0.06 && c.y > 0.005 && c.y < H + 0.06;
+    root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^(fin_paint__|Stainless)/.test(o.material.name)) hit.push(o); });
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (inRun(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue;
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+    }
+    const lk = buildLockers(clip, MODEL_CABINET.mud); lk.scale.setScalar(FT); lk.userData.veranda = true; root.add(lk);
   }
   // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out for more seating; 14 Dec 2026 it is
   // back, so the only overhang is the seating side. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
@@ -566,8 +623,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     if (oakM) {
       const eg = buildIsland(clip, { oakMap: oakM.map, stoneMap });
       // the floor's bake is dim and grey where the old base stood: a fresh strip of oak over the part the move uncovers
-      const x0 = 27.81 + ISLAND_DX - 0.05, x1 = 27.85, fg = new THREE.PlaneGeometry(x1 - x0, 34.6 - 23.8); fg.rotateX(-Math.PI / 2);
-      fg.translate((x0 + x1) / 2, 0.03, -(23.8 + 34.6) / 2);
+      const quad = (x0, x1, y0, y1) => { const q = new THREE.PlaneGeometry(x1 - x0, y1 - y0); q.rotateX(-Math.PI / 2); q.translate((x0 + x1) / 2, 0.03, -(y0 + y1) / 2); return q; };
+      // and (14 Dec 2026) the south end, now 16.5 in under the top's overhang instead of under the base
+      const fg = mergeGeometries([quad(27.81 + ISLAND_DX - 0.05, 27.85, 23.8, 34.6), quad(24.09, 27.81 + ISLAND_DX, ISLAND_ZS_PLAN - 0.02, 34.6)]);
       { const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / MODEL_TILE_FT, -P.getZ(i) / MODEL_TILE_FT); }
       eg.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: floorMap('oak_natural'), color: '#d8c5a8', clippingPlanes: [clip] })));
       eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
@@ -637,6 +695,82 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const mesh = new THREE.Mesh(g, list[0].material); mesh.name = 'merged';
     root.add(mesh); mesh.scale.setScalar(1);             // root's own scale applies, as it did to the parts
     for (const o of list) { o.removeFromParent(); merged++; }
+  }
+  // owner, 14 Dec 2026: the sink nook off the walk-in pantry is the pantry's - every wall in it in Northern Cliffs, the
+  // dining shelves' colour - and the hall's end wall round the garden door is white. The model left both in its
+  // blue-grey cabinet paint and the kitchen cabinetry's backs. A surface belongs to a zone when a step out along its
+  // normal lands inside the zone, so only the faces that look into it change.
+  {
+    const zones = [{ rid: 'pantry', x0: 31.45, x1: 33.62, z0: -48.62, z1: -42.76 }, { rid: 'hall1', x0: 31.45, x1: 47.4, z0: -52.9, z1: -49.09 }];
+    root.updateMatrixWorld(true); const found = []; root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && !/^Floor__/.test(o.name)
+      && /^(fin_paint|WhiteInterior|paint_bluegrey|fin_shadow|fin_cream)(__|$)/.test(o.material.name)) found.push(o); });
+    const CUTS = [-49.08, -42.75, -52.91];                       // zone boundaries a wall face may run across
+    // a big wall triangle can run across a boundary: cut it there (attributes interpolated) so each part takes its zone
+    const cutAcross = o => {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? Array.from(g.index.array) : Array.from({ length: P.count }, (_, i) => i);
+      const W = i => new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld);
+      const across = (t, zc) => { const zs = [0, 1, 2].map(k => W(idx[t + k]).z); return Math.min(...zs) < zc - 0.01 && Math.max(...zs) > zc + 0.01; };
+      const hits = []; for (let t = 0; t < idx.length; t += 3) { const c = [0, 1, 2].map(k => W(idx[t + k])).reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(3);
+        if (c.x > 31.3 && c.x < 33.9 && CUTS.some(zc => across(t, zc))) hits.push(t); }
+      if (!hits.length) return;
+      const names = Object.keys(g.attributes), data = {};
+      for (const n of names) { const at = g.attributes[n], a = []; for (let i = 0; i < at.count; i++) for (let c = 0; c < at.itemSize; c++) a.push(at.getComponent(i, c)); data[n] = a; }
+      const Wd = i => new THREE.Vector3(data.position[i * 3], data.position[i * 3 + 1], data.position[i * 3 + 2]).applyMatrix4(o.matrixWorld);   // new vertices too
+      let count = P.count; const lerp = (i, j, f) => { for (const n of names) { const it = g.attributes[n].itemSize; for (let c = 0; c < it; c++) data[n].push(data[n][i * it + c] * (1 - f) + data[n][j * it + c] * f); } return count++; };
+      const drop = new Set(hits), out = []; for (let t = 0; t < idx.length; t += 3) if (!drop.has(t)) out.push(idx[t], idx[t + 1], idx[t + 2]);
+      let tris = hits.map(t => [idx[t], idx[t + 1], idx[t + 2]]);
+      for (const zc of CUTS) {
+        const next = [];
+        for (const tri of tris) {
+          const z = tri.map(i => Wd(i).z), side = z.map(v => v > zc);
+          if (side[0] === side[1] && side[1] === side[2]) { next.push(tri); continue; }
+          const lone = side.findIndex((sd, k) => side.filter(x => x === sd).length === 1), a = tri[lone], b = tri[(lone + 1) % 3], c = tri[(lone + 2) % 3];
+          const za = z[lone], zb = z[(lone + 1) % 3], zcc = z[(lone + 2) % 3];
+          const ab = lerp(a, b, (zc - za) / (zb - za)), ac = lerp(a, c, (zc - za) / (zcc - za));
+          next.push([a, ab, ac], [ab, b, c], [ab, c, ac]);
+        }
+        tris = next;
+      }
+      tris.forEach(t => out.push(...t));
+      const ng = new THREE.BufferGeometry(); for (const n of names) ng.setAttribute(n, new THREE.Float32BufferAttribute(data[n], g.attributes[n].itemSize)); ng.setIndex(out);
+      o.geometry = ng;
+    };
+    for (const o of found) {
+      cutAcross(o);
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Vector3();
+      const ins = Object.fromEntries(zones.map(z => [z.rid, []])), outs = [];
+      for (let t = 0; t < idx.length; t += 3) {
+        A.fromBufferAttribute(P, idx[t]).applyMatrix4(o.matrixWorld); B.fromBufferAttribute(P, idx[t + 1]).applyMatrix4(o.matrixWorld); C.fromBufferAttribute(P, idx[t + 2]).applyMatrix4(o.matrixWorld);
+        c.copy(A).add(B).add(C).divideScalar(3); n.subVectors(B, A).cross(C.clone().sub(A)).normalize();
+        const p = c.clone().addScaledVector(n, 0.15), top = Math.max(A.y, B.y, C.y);
+        const z = top > 2.95 && zones.find(q => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1);
+        (z ? ins[z.rid] : outs).push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (outs.length === idx.length) continue;
+      // the zone's triangles stay in this mesh (no extra draw) on vertices of their own, which carry
+      // the room paint as a per-vertex factor over the material's colour - re-applied whenever the paint changes
+      const names = Object.keys(g.attributes), data = {}, n0 = P.count;
+      for (const k of names) { const at = g.attributes[k], arr = []; for (let i = 0; i < at.count; i++) for (let q = 0; q < at.itemSize; q++) arr.push(at.getComponent(i, q)); data[k] = arr; }
+      const hadCol = !!data.color, col = hadCol ? data.color : new Array(n0 * 3).fill(1); delete data.color;
+      const index = [...outs], ranges = {}; let nv = n0;
+      for (const [rid, ix] of Object.entries(ins)) {
+        if (!ix.length) continue; const start = nv;
+        for (const i of ix) { for (const k of Object.keys(data)) { const it = g.attributes[k].itemSize; for (let q = 0; q < it; q++) data[k].push(data[k][i * it + q]); }
+          col.push(1, 1, 1); index.push(nv++); }
+        ranges[rid] = [start, nv];
+      }
+      const ng = new THREE.BufferGeometry(); for (const k of Object.keys(data)) ng.setAttribute(k, new THREE.Float32BufferAttribute(data[k], g.attributes[k].itemSize));
+      const ca = new THREE.Float32BufferAttribute(col, 3); ng.setAttribute('color', ca); ng.setIndex(index); o.geometry = ng;
+      const om = o.material, nm = om.clone(); nm.onBeforeCompile = om.onBeforeCompile; nm.customProgramCacheKey = om.customProgramCacheKey; nm.vertexColors = true; o.material = nm;
+      for (const [rid, [r0, r1]] of Object.entries(ranges)) {
+        const tone = new THREE.Color(), proxy = { material: { color: tone }, userData: { onPaint(hex) {
+          paintTone(tone, hex); const b = o.material.color;
+          const f = [tone.r / Math.max(b.r, 1e-3), tone.g / Math.max(b.g, 1e-3), tone.b / Math.max(b.b, 1e-3)];
+          for (let i = r0; i < r1; i++) ca.setXYZ(i, f[0], f[1], f[2]); ca.needsUpdate = true; } } };
+        proxy.userData.onPaint(modelPaint(rid) || PAINT.alabaster.color); (layers.trim[rid] ||= []).push(proxy);
+      }
+    }
   }
   // the hand-built groups (veranda, pool, stair, decor...): their parts merge too, one draw per look - parts differing
   // only in flat colour share a draw with the colour carried per vertex

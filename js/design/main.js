@@ -146,7 +146,7 @@ let measuring = false;
 async function setView(v, cam) {
   view = v;
   document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
-  $('#dock2d').hidden = v !== '2d'; $('#dock3d').hidden = v !== '3d';
+  $('#dock2d').hidden = v !== '2d'; $('#dock3d').hidden = v !== '3d'; if (v !== '3d') window.__fovUI?.open(false);
   svg.style.visibility = v === '2d' ? 'visible' : 'hidden';
   $('#stage3d').hidden = v !== '3d';
   if (v === '3d') {
@@ -156,6 +156,7 @@ async function setView(v, cam) {
       toast('Loading 3D…', 0);
       const { createView3d } = await import('./view3d.js');
       view3d = createView3d($('#stage3d'), plan);
+      view3d.hooks.onFov = f => window.__fovUI?.show(f); window.__fovUI?.show(view3d.fov);
       view3d.hooks.onMeasure = m => ($('#hint').textContent = m);
       view3d.hooks.onSharpen = (f, done) => { if (view === '3d' && !measuring) $('#hint').textContent = done ? 'Drag to orbit · pinch to zoom · two fingers to pan' : `Sharpening textures… ${Math.round(f * 100)}%`; };
       view3d.hooks.onLoad = (f, ok) => {
@@ -239,6 +240,19 @@ function setMeasuring(on) {
   view3d?.setMeasuring(on); if (!on) view3d?.clearMeasures(); hint();
 }
 $('#measure-btn').onclick = () => setMeasuring(!measuring);
+
+// field of view (owner, 14 Dec 2026): a slider with presets, opened from the 3D dock
+{
+  const pop = $('#fov-pop'), btn = $('#fov-btn'), range = $('#fov-range'), val = $('#fov-val');
+  const show = f => { range.value = f; val.textContent = `${f}°`; btn.textContent = f === 50 ? 'FOV' : `FOV ${f}°`;
+    pop.querySelectorAll('[data-fov]').forEach(b => b.classList.toggle('on', +b.dataset.fov === f)); };
+  const open = on => { pop.hidden = !on; btn.classList.toggle('on', on); btn.setAttribute('aria-expanded', on); if (on && view3d) show(view3d.fov); };
+  btn.onclick = () => open(pop.hidden);
+  range.oninput = () => { view3d?.setFov(+range.value); show(+range.value); };
+  pop.querySelectorAll('[data-fov]').forEach(b => b.onclick = () => { view3d?.setFov(+b.dataset.fov); show(+b.dataset.fov); });
+  document.addEventListener('pointerdown', e => { if (!pop.hidden && !pop.contains(e.target) && e.target !== btn) open(false); });
+  window.__fovUI = { open, show };
+}
 $('#measure-clear').onclick = () => view3d.clearMeasures();
 
 // a high-resolution picture of the 3D view: the share sheet on a phone (Save Image), a download on a computer

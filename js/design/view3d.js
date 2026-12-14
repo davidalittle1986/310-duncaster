@@ -35,7 +35,9 @@ export function createView3d(host, plan) {
   const sun = new THREE.DirectionalLight(0xfff4e6, 1.3); sun.position.set(-30, 60, 40); scene.add(sun);
   const fill = new THREE.DirectionalLight(0xe8eeff, 0.45); fill.position.set(40, 30, -30); scene.add(fill);
 
-  const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+  // owner, 14 Dec 2026: the lens is a choice (FOV button in the 3D dock); remembered on the device, kept in saved views
+  const FOV_KEY = 'duncaster.design.fov', clampFov = f => Math.min(100, Math.max(25, Math.round(+f || 50)));
+  const camera = new THREE.PerspectiveCamera(clampFov(localStorage.getItem(FOV_KEY)), 1, 0.1, 600);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
   controls.rotateSpeed = 1;    // owner, 13 Dec 2026: tried the reversed (look-around) drag and asked for it flipped back: drag grabs the model
@@ -153,8 +155,10 @@ export function createView3d(host, plan) {
       camera.position.lerpVectors(p0, pos, e); controls.target.lerpVectors(t0, tgt, e); controls.update(); if (k >= 1) anim = null; };
   }
   // a saved view: camera mode, position and target (three.js coordinates)
-  const getCam = () => ({ mode, pos: camera.position.toArray().map(v => +v.toFixed(3)), tgt: controls.target.toArray().map(v => +v.toFixed(3)) });
+  const getCam = () => ({ mode, pos: camera.position.toArray().map(v => +v.toFixed(3)), tgt: controls.target.toArray().map(v => +v.toFixed(3)), fov: camera.fov });
+  function setFov(f, remember = true) { camera.fov = clampFov(f); camera.updateProjectionMatrix(); dirty = true; if (remember) localStorage.setItem(FOV_KEY, camera.fov); hooks.onFov?.(camera.fov); }
   function setCam(v, animate = true) {
+    if (v.fov) setFov(v.fov);
     setMode(v.mode || 'over');
     flyTo(new THREE.Vector3(...v.pos), new THREE.Vector3(...v.tgt), animate);
   }
@@ -272,7 +276,7 @@ export function createView3d(host, plan) {
   return {
     hooks,
     show(r, m, cam) { running = true; size(); if (cam) setCam(cam, false); else frame(r, m ?? mode, false); requestAnimationFrame(tick); },
-    getCam, setCam,
+    getCam, setCam, setFov, get fov() { return camera.fov; },
     hide() { running = false; },
     frame, rebuildHouse: buildHouse, rebuildFurniture: buildFurniture,
     setMeasuring(on) { measuring = on; if (!on && dot) { meas.remove(dot); first = null; dot = null; } dirty = true; },

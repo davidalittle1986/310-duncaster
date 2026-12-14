@@ -220,3 +220,14 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .furn-item a.go { color: var(--accent); font-size: 0.82rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .furn-qty { display: inline-block; min-width: 22px; text-align: center; background: var(--text); color: var(--bg); border-radius: 11px;
   font-size: 0.72rem; font-weight: 600; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+
+/* ─── field of view (owner, 14 Dec 2026) ─── */
+.fov-pop { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 64px); z-index: 5;
+  width: min(340px, calc(100vw - 24px)); background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  box-shadow: var(--shadow); padding: 12px 14px; }
+.fov-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.85rem; margin-bottom: 6px; }
+.fov-pop input[type=range] { width: 100%; accent-color: var(--accent); }
+.fov-presets { display: flex; gap: 5px; margin-top: 8px; }
+.fov-presets button { flex: 1 1 0; min-width: 0; white-space: nowrap; height: 30px; border-radius: 15px; border: 1px solid var(--border); background: none; cursor: pointer;
+  font-size: 0.72rem; color: var(--muted); padding: 0 4px; }
+.fov-presets button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
