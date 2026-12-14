@@ -20,6 +20,29 @@ function oliveLinen() {
   oliveTex.colorSpace = THREE.SRGBColorSpace;
   return oliveTex;
 }
+// owner, 13 Dec 2026: the seat re-covered in a royal blue textured fabric - a small woven diamond (matelassé-like)
+// pattern with a bump map so it reads as texture; the back panel stays Villa Olive
+let blueTex = null;
+function royalSeat() {
+  if (blueTex) return blueTex;
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d');
+  const b = document.createElement('canvas'); b.width = b.height = S; const y = b.getContext('2d');
+  x.fillStyle = '#26419a'; x.fillRect(0, 0, S, S); y.fillStyle = '#808080'; y.fillRect(0, 0, S, S);
+  const P = 32;                                                              // 8 diamonds across the tile
+  for (let j = -1; j <= S / P; j++) for (let i = -1; i <= S / P; i++) {
+    const cx = i * P + (j % 2 ? P / 2 : 0), cy = j * P / 2 * 1.0 + P / 2;
+    const dia = (ctx, f) => { ctx.beginPath(); ctx.moveTo(cx, cy - P / 2 + 2); ctx.lineTo(cx + P / 2 - 2, cy); ctx.lineTo(cx, cy + P / 2 - 2); ctx.lineTo(cx - P / 2 + 2, cy); ctx.closePath(); ctx.fillStyle = f; ctx.fill(); };
+    dia(x, 'rgba(70,104,196,0.55)'); dia(y, '#b4b4b4');                     // raised quilted diamonds, lighter on top
+    x.fillStyle = 'rgba(16,28,78,0.5)'; x.fillRect(cx - 1, cy - 1, 2, 2);   // tack point
+  }
+  for (let k = 0; k < S; k += 2) {                                          // fine weave
+    x.fillStyle = `rgba(${k % 4 ? '14,26,74' : '90,120,205'},0.12)`; x.fillRect(0, k, S, 1);
+    x.fillStyle = `rgba(${k % 6 ? '18,30,80' : '80,110,190'},0.10)`; x.fillRect(k, 0, 1, S);
+  }
+  const mk = cv => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); return t; };
+  blueTex = { map: mk(c), bump: mk(b) }; blueTex.map.colorSpace = THREE.SRGBColorSpace;
+  return blueTex;
+}
 function hito() {
   const g = new THREE.Group(), IN = 1 / 12, W = 21.25 * IN, D = 24.5 * IN, H = 33.5 * IN;
   const wood = mat('#b8956a', { roughness: 0.62 });
@@ -37,7 +60,8 @@ function hito() {
   rbox(W - 2 * post, rail * 0.8, post * 0.75, 0, zr + rail / 2, zb, wood, 0.008);              // back seat rail
   rbox(W - 2 * post, 1.4 * IN, 1.1 * IN, 0, 6.5 * IN, zb, wood, 0.006);                         // rear stretcher
   // seat cushion: sits on the rails, a touch proud at the front and sides, fabric rolled over the edges
-  rbox(W - 0.6 * IN, 2.6 * IN, D - 2.6 * IN, 0, 20 * IN - 1.3 * IN, 0.3 * IN, fab, 0.09);
+  const rs = royalSeat(), seatFab = new THREE.MeshStandardMaterial({ map: rs.map, bumpMap: rs.bump, bumpScale: 2.2, color: '#ffffff', roughness: 0.9 });
+  rbox(W - 0.6 * IN, 2.6 * IN, D - 2.6 * IN, 0, 20 * IN - 1.3 * IN, 0.3 * IN, seatFab, 0.09);
   // back panel between the stiles, reclined with them, its fabric folding over the top rail to the rear
   const bh = 12 * IN, by = 26.5 * IN, bz = zb - 0.06 + 1.2 * IN, tilt = -Math.atan2(0.10, H);
   rbox(W - 2 * post - 0.3 * IN, bh, 2.0 * IN, 0, by, bz, fab, 0.07, tilt);

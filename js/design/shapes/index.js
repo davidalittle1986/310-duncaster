@@ -9,7 +9,7 @@ export { mat };
 const MAKERS = [[/encinitas/i, 'encinitas'], [/\bhito\b/i, 'hito'], [/\bremmy\b/i, 'remmy'], [/\bcamden\b.*coffee/i, 'camden'],
   [/\bpearce\b/i, 'pearce'], [/\bthornton\b/i, 'thornton'], [/\bclaremore\b/i, 'claremore'], [/\bvintners\b/i, 'vintners'],
   [/\bpomona\b/i, 'pomona'], [/\bwebb\b.*sideboard/i, 'webb'], [/\bflannery\b/i, 'flannery'], [/\bpippa\b/i, 'pippa'],
-  [/\bcorinna\b/i, 'corinna'], [/\bedison\b.*table/i, 'edison']];
+  [/\bcorinna\b/i, 'corinna'], [/\bedison\b.*table/i, 'edison'], [/\blipton\b/i, 'lipton']];
 const loaded = {}, loading = {};
 export const makerOf = p => MAKERS.find(([re]) => re.test(p.name || ''))?.[1] || null;
 // load the maker modules these pieces need; resolves true if anything new arrived

@@ -10,6 +10,9 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT, modelPaint, MODEL_FLOOR, MODEL_CABINET } from './finishes.js';
 import { buildSconces } from './sconces.js';
+import { buildGameRoom } from './gameroom.js';
+import { buildShelfDecor } from './shelfdecor.js';
+import { buildStair } from './stairs.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -114,8 +117,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (/PoolWater/i.test(m.name) || /^Pool_Water/.test(name)) {   // the pool: clear turquoise over the baked pebble finish
         // owner, 13 Dec 2026 (pool renderings V8): a deep clear blue over a blue-grey pebble finish, rippled
         const rip = rippleNormal();
-        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#1f8fdc', emissive: '#0e6cbc', emissiveIntensity: 0.75, transparent: true, opacity: 0.8, toneMapped: false,   // AgX would wash it grey
-          roughness: 0.05, metalness: 0, envMapIntensity: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.35, 0.35), depthWrite: false, clippingPlanes: [clip] });
+        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#3ab7f2', emissive: '#1489d2', emissiveIntensity: 0.6, transparent: true, opacity: 0.6, toneMapped: false,   // AgX would wash it grey
+          roughness: 0.05, metalness: 0, envMapIntensity: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.55, 0.55), depthWrite: false, clippingPlanes: [clip] });
       }
       if (/^fin_brass/.test(m.name)) {                // lacquered brass: lit live (thin parts bake badly), shiny
         return new THREE.MeshStandardMaterial({ name: m.name, color: '#c9a25a', metalness: 0.85, roughness: 0.22,
@@ -132,7 +135,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (name === 'FrameTV_Screen') {                // Frame TV in art mode: the owner's landscape, softly lit
         return new THREE.MeshBasicMaterial({ name: 'FrameArt', map: artTex(), color: '#e9e6df', clippingPlanes: [clip] });
       }
-      if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Sandstone: the paper over the baked lighting
+      if (name === 'Wallpaper__dining' && file) {       // Sandberg "Ewa", Gray 806-21 (owner, 13 Dec 2026): the paper over the baked lighting
         return neutralLight(new THREE.MeshBasicMaterial({ name: 'Wallpaper', map: paperTex(), lightMap: lmPage(file),
           lightMapIntensity: intensity, clippingPlanes: [clip] }));   // off-white ground, no warm cast
       }
@@ -238,8 +241,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     dining: { re: /^(Builtins|Walls_Exterior)$/, M: 1.6 },   // the shelf wall's end bay runs a little past the room's outline
     pantry: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 }, quarters: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 },
     mud: { re: /^Builtins$/, M: 0.25, fixed: true }, bath2: { re: /^Builtins$/, M: 0.25, fixed: true },
+    game: { re: /^Walls_Exterior$/, M: 0.6, fixed: true },     // window returns, painted with the shiplap (French Toile)
   };
-  const splitPieces = new Set();
+  const splitPieces = new Set(), trimMats = {};
   root.updateMatrixWorld(true);
   for (const [rid, { re: objRe, M, fixed }] of Object.entries(PAINT_WITH_WALLS)) {
     const rm = plan?.rooms.find(r => r.id === rid); if (!rm) continue;
@@ -259,8 +263,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       }
       if (!ins.length) continue;
       const part = idxs => { const ng = new THREE.BufferGeometry(); for (const [n, a] of Object.entries(g.attributes)) ng.setAttribute(n, a); ng.setIndex(idxs); return ng; };
-      const fixedPaint = fixed ? MODEL_CABINET[rid] : null;
-      const m = neutralLight(o.material.clone()); paintTone(m.color, fixedPaint || modelPaint(rid) || PAINT.alabaster.color);
+      const fixedPaint = fixed ? MODEL_CABINET[rid] : null, mk = rid + '|' + o.material.uuid;
+      const m = trimMats[mk] ||= (() => { const mm = neutralLight(o.material.clone()); paintTone(mm.color, fixedPaint || modelPaint(rid) || PAINT.alabaster.color); return mm; })();
       const piece = new THREE.Mesh(part(ins), m); piece.name = `${o.name}__${rid}`; piece.userData.fixedPaint = fixedPaint; splitPieces.add(piece);
       piece.position.copy(o.position); piece.quaternion.copy(o.quaternion); piece.scale.copy(o.scale); o.parent.add(piece);
       (layers.trim[rid] ||= []).push(piece);
@@ -286,6 +290,49 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const w = new THREE.Mesh(part(ins), m); w.name = o.name + '__wainscot';
       w.position.copy(o.position); w.quaternion.copy(o.quaternion); w.scale.copy(o.scale); o.parent.add(w);
       o.geometry = part(outs);
+    }
+  }
+  // owner, 13 Dec 2026 - the dining nook (Final Interior Elevations p.4-5):
+  // its window frames are painted with the walls (Northern Cliffs), and the 3'-0" wainscot turns the corner onto the
+  // pilaster's narrow return, which the model left papered to the floor
+  {
+    // owner, 13 Dec 2026: the game room's window frames are painted with its walls too (French Toile)
+    const gr = plan?.rooms.find(r => r.id === 'game');
+    const inGame = c => gr && gr.rects.some(([a, b, cc, d]) => c.x > a - 1.2 && c.x < cc + 1.2 && -c.z > b - 1.2 && -c.z < d + 1.2);
+    const winPaint = c => (c.x > 44.5 && c.x < 50 && c.z < -5.0 && c.z > -9.6) ? PAINT.northern_cliffs.color
+      : inGame(c) ? MODEL_CABINET.game : null;
+    const sashMats = {};
+    const wins = []; root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^win_putty/.test(o.material.name)) wins.push(o); });
+    for (const o of wins) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const v = new THREE.Vector3(), c = new THREE.Vector3(), ins = {}, outs = [];
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); const col = winPaint(c); (col ? (ins[col] ||= []) : outs).push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!Object.keys(ins).length) continue;
+      const part = ix => { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(g.attributes)) ng.setAttribute(n, at); ng.setIndex(ix); return ng; };
+      for (const [col, ix] of Object.entries(ins)) {
+        // the bake floods the sashes with window light (they'd read white whatever their paint), so they're drawn
+        // unlit at the tone the painted walls beside them show
+        const m = sashMats[col] ||= (() => { const mm = new THREE.MeshBasicMaterial({ name: 'SashPaint', side: THREE.FrontSide, clippingPlanes: [clip] });
+          paintTone(mm.color, col); mm.color.multiplyScalar(0.92); return mm; })();   // shared, so the pieces merge
+        const w = new THREE.Mesh(part(ix), m); w.name = o.name + '__wallpaint';
+        w.position.copy(o.position); w.quaternion.copy(o.quaternion); w.scale.copy(o.scale); o.parent.add(w);
+      }
+      if (outs.length) o.geometry = part(outs); else o.removeFromParent();
+    }
+    if (paperW) {                                        // wainscot on the pilaster return (x 40.34-40.99, face z -7.93)
+      const g = new THREE.Group(), wm = new THREE.MeshBasicMaterial({ color: '#e4e1d8', clippingPlanes: [clip] });
+      const sh = new THREE.MeshBasicMaterial({ color: '#d2cfc5', clippingPlanes: [clip] });
+      const bx = (x0, x1, y0, y1, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, d), m);
+        o.position.set((x0 + x1) / 2, (y0 + y1) / 2, -7.93 - d / 2); g.add(o); };
+      bx(40.34, 40.99, 0, 3.0, 0.035, wm);                 // smooth panel backing
+      bx(40.32, 41.01, 0, 0.42, 0.06, wm);                 // base
+      bx(40.31, 41.02, 2.96, 3.08, 0.085, wm);             // 1" cap
+      for (const [x0, x1, y0, y1] of [[40.45, 40.88, 0.62, 0.66], [40.45, 40.88, 2.74, 2.78], [40.45, 40.49, 0.62, 2.78], [40.84, 40.88, 0.62, 2.78]])
+        bx(x0, x1, y0, y1, 0.055, sh);                     // PM5 moulding inset
+      g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
     }
   }
   // veranda fireplace as built (owner's photo, 12 Dec 2026): a ceiling-high column of cream Austin-chop limestone with
@@ -334,7 +381,12 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         const zd = spaAtMin ? dam.max.z : dam.min.z;
         if (spaAtMin) { tint(water.min.z, zd, '#0a3a74', 0.32); tint(zd, water.max.z, '#bfeaf5', 0.3); }
         else { tint(zd, water.max.z, '#0a3a74', 0.32); tint(water.min.z, zd, '#bfeaf5', 0.3); }
+        // owner, 13 Dec 2026: the spa's corner towards the pool is curved, not square - the dam is rebuilt with a rounded
+        // corner (renderings: "U shaped bench, rounded edge")
+        if (spaAtMin) { ph.children.filter(o => /^SpaDamTile/.test(o.material?.name || '')).forEach(o => o.removeFromParent()); g.add(spaDam(dam, clip)); }
       }
+      br?.removeFromParent();                           // the model's bronze spouts give way to the brass cannons
+      g.add(poolExtras(water, dam, clip));
       const patch = new THREE.Mesh(new THREE.BoxGeometry(xe - xs + 0.1, 0.1, wb.max.z - wb.min.z + 0.1),   // deck where the old box stood
         new THREE.MeshStandardMaterial({ color: '#f2f1ec', roughness: 0.85, clippingPlanes: [clip] }));
       patch.position.set((xs + xe) / 2, water.max.y + 0.3, (wb.min.z + wb.max.z) / 2); patch.receiveShadow = true; g.add(patch);
@@ -381,8 +433,90 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (outs.length) o.geometry = part(outs); else o.removeFromParent();
     }
   }
+  // owner, 13 Dec 2026: no wall between the game room's corridor (between the powder room and storage) and Hall 1 -
+  // the model's wall there (plan x 37.35-43.51, y 52.92-53.26) comes out; the short return beside the storage door and
+  // the exposed wall ends are filled back in
+  {
+    const cut = c => c.x > 37.2 && c.x < 43.6 && c.z > -53.35 && c.z < -52.85 && c.y > 0.03;
+    const hit = []; root.traverse(o => { if (o.isMesh && o.geometry.attributes.position) hit.push(o); });
+    const v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (cut(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue;
+      if (Array.isArray(o.material)) continue;              // multi-material primitives are split per material on load
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+    }
+    const wm = new THREE.MeshBasicMaterial({ color: '#e7e4db', clippingPlanes: [clip] });
+    const fill = new THREE.Group(), bx = (x0, x1, y0, y1) => { const m = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 11, y1 - y0), wm);
+      m.position.set((x0 + x1) / 2, 5.5, -(y0 + y1) / 2); fill.add(m); };
+    bx(42.396, 43.508, 52.92, 53.262);                       // the return beside the storage door
+    bx(37.30, 37.347, 52.92, 53.39);                         // end of the powder room wall
+    // owner, 13 Dec 2026: the mudroom's Avalon Beige stone runs on through Hall 1, the powder room and this corridor
+    // into the game room (the corridor has no floor layer of its own, so it gets a plane in the same tile)
+    { const x0 = 37.1, x1 = 42.75, y0 = 52.9, y1 = 60.62, pg = new THREE.PlaneGeometry(x1 - x0, y1 - y0); pg.rotateX(-Math.PI / 2);
+      pg.translate((x0 + x1) / 2, 0.036, -(y0 + y1) / 2);
+      const P = pg.attributes.position, uv = pg.attributes.uv;
+      for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / MODEL_TILE_FT, -P.getZ(i) / MODEL_TILE_FT);
+      fill.add(new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: floorMap('avalon_beige'), color: '#e6e1d8', clippingPlanes: [clip] }))); }
+    fill.scale.setScalar(FT); fill.userData.veranda = true; root.add(fill);
+  }
+  // owner, 13 Dec 2026 (site photos): the stair's railing rebuilt in detail, a square corner landing in place of the
+  // 45 degree winders, and the missing guard across the landing (js/design/stairs.js). Out go the model's rails and the
+  // winder treads, risers and side faces above the landing.
+  {
+    const gone = []; root.traverse(o => { if (o.isMesh && /^Stair_Rails/.test(o.name)) gone.push(o); });
+    for (const o of gone) o.parent.remove(o);
+    const cut = c => c.y > 4.3 && c.y < 5.35 && ((c.x > 33.75 && c.x < 37.75 && c.z > -27.4 && c.z < -21.15) || (c.x > 33.75 && c.x < 38.0 && c.z >= -21.15 && c.z < -20.95));
+    const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+    root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position) hit.push(o); });
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (cut(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue;
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+    }
+    const st = buildStair(clip, { floorMap, white: PAINT.alabaster.color }); st.scale.setScalar(FT); st.userData.veranda = true; root.add(st);
+  }
+  // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out so the top overhangs that end for
+  // more seating; the base is closed with a rift-oak end panel
+  {
+    const cut = c => c.x > 24.0 && c.x < 27.95 && c.z > -25.97 && c.z < -23.8 && c.y > 0.02 && c.y < 2.9;
+    const v = new THREE.Vector3(), c = new THREE.Vector3(); let oakM = null;
+    const hit = []; root.traverse(o => { if (o.isMesh && /^Builtins/.test(o.name) && !Array.isArray(o.material)) hit.push(o); });
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      const keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (cut(c)) { n++; if (/rift_oak/.test(o.material.name)) oakM ||= o.material; } else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue;
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+    }
+    if (oakM) {
+      const m = new THREE.MeshBasicMaterial({ map: oakM.map, color: '#d9cdb9', clippingPlanes: [clip] });
+      const pg = new THREE.BoxGeometry(27.81 - 24.14, 2.92, 0.06); pg.translate((24.14 + 27.81) / 2, 1.46, -25.99 + 0.03);
+      const P = pg.attributes.position, uv = pg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 3, P.getY(i) / 3);
+      const end = new THREE.Mesh(pg, m), eg = new THREE.Group(); eg.add(end);
+      const fg = new THREE.PlaneGeometry(27.81 - 24.14 + 0.1, 25.99 - 23.87 + 0.1); fg.rotateX(-Math.PI / 2);   // the oak floor under the old cabinet
+      fg.translate((24.14 + 27.81) / 2, 0.03, -(23.87 + 25.99) / 2);
+      { const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / MODEL_TILE_FT, -P.getZ(i) / MODEL_TILE_FT); }
+      eg.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: floorMap('oak_natural'), color: '#c8c1b5', clippingPlanes: [clip] }))); eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
+    }
+  }
   // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
   { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
+  { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
+  { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
 
   // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
   const roof = [];
@@ -421,6 +555,10 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     root.add(mesh); mesh.scale.setScalar(1);             // root's own scale applies, as it did to the parts
     for (const o of list) { o.removeFromParent(); merged++; }
   }
+  // the hand-built groups (veranda, pool, stair, decor...): their parts merge too, one draw per look - parts differing
+  // only in flat colour share a draw with the colour carried per vertex
+  { const built = root.children.filter(c => c.userData.veranda), into = new THREE.Group();
+    into.name = 'BuiltMerged'; into.scale.setScalar(FT); into.userData.veranda = true; root.add(into); compactGroup(built, into); }
   // empty groups left behind
   const empty = []; root.traverse(o => { if (!o.isMesh && o !== root && !o.children.length && !keep.has(o)) empty.push(o); });
   empty.forEach(o => o.removeFromParent());
@@ -525,11 +663,13 @@ function ledgeStone() {
 
 // the pool's raised wall in world feet: elevation profile along z (curved down at both ends), extruded across x
 function raisedWall(x0, x1, z0, z1, top, spouts, waterY, clip) {
-  const g = new THREE.Group(), base = waterY + 0.35, H = top, R = Math.min(1.6, (z1 - z0) / 4);
+  // owner, 13 Dec 2026: the ends are not bullnosed - each drops through a concave cove (a quarter circle hollowed
+  // out of the top corner) to a short stub about 8 in above the coping, as in the renderings
+  const g = new THREE.Group(), base = waterY + 0.35, H = top, hEnd = base + 0.7, R = H - hEnd;
   const prof = off => {                                  // the wall's side elevation (u = z, v = y), offset down by off
-    const sh = new THREE.Shape(); sh.moveTo(z0, base - 0.4); sh.lineTo(z0, base - off);
-    sh.quadraticCurveTo(z0 + R * 0.15, H - off, z0 + R, H - off); sh.lineTo(z1 - R, H - off);
-    sh.quadraticCurveTo(z1 - R * 0.15, H - off, z1, base - off); sh.lineTo(z1, base - 0.4); sh.closePath(); return sh;
+    const sh = new THREE.Shape(); sh.moveTo(z0, base - 0.4); sh.lineTo(z0, hEnd - off);
+    sh.absarc(z0, H - off, R, -Math.PI / 2, 0, false); sh.lineTo(z1 - R, H - off);
+    sh.absarc(z1, H - off, R, Math.PI, Math.PI * 1.5, false); sh.lineTo(z1, base - 0.4); sh.closePath(); return sh;
   };
   const toWorld = (geo, xa, xb) => {                     // shape (z, y) extruded along +x from xa to xb
     geo.rotateY(Math.PI / 2); geo.translate(xa, 0, 0);   // after rotateY: shape x -> -z
@@ -547,17 +687,137 @@ function raisedWall(x0, x1, z0, z1, top, spouts, waterY, clip) {
   const body = new THREE.ExtrudeGeometry(prof(0.16), { depth: x1 - x0 - 0.1, bevelEnabled: false, curveSegments: 16 });
   g.add(new THREE.Mesh(toWorld(body, x0 + 0.05, 0), stoneM));
   // cap: a 2 in band following the top edge, overhanging an inch each side
-  const capShape = new THREE.Shape(prof(0).getPoints(48).filter(p => p.y > base - 0.01).concat(prof(0.16).getPoints(48).filter(p => p.y > base - 0.17).reverse()));
+  const capShape = new THREE.Shape(prof(0).getPoints(48).filter(p => p.y > hEnd - 0.01).concat(prof(0.16).getPoints(48).filter(p => p.y > hEnd - 0.17).reverse()));
   const cap = new THREE.ExtrudeGeometry(capShape, { depth: x1 - x0 + 0.17, bevelEnabled: false, curveSegments: 16 });
   g.add(new THREE.Mesh(toWorld(cap, x0 - 0.085, 0), capM));
   g.children.forEach(m => { m.castShadow = m.receiveShadow = true; });
   // water from each scupper: a soft arc into the pool
   const jetM = new THREE.MeshStandardMaterial({ color: '#e9f6ff', transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false, clippingPlanes: [clip] });
-  for (const s of spouts) {
-    const p0 = new THREE.Vector3(s.x + 0.05, s.y, s.z), p2 = new THREE.Vector3(s.x + 2.4, waterY, s.z), p1 = new THREE.Vector3(s.x + 1.1, s.y + 0.35, s.z);
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 20, 0.07, 8, false), jetM));
+  const brass = new THREE.MeshStandardMaterial({ color: '#8f7038', metalness: 0.85, roughness: 0.48, envMapIntensity: 1.2, clippingPlanes: [clip] });
+  const jets = [], cans = [], splash = [];
+  for (const s of spouts) {                              // aged-brass 2 in cannon scuppers: square flange, barrel, rolled lip
+    const xf = x1 + 0.005, y = s.y, z = s.z;
+    const fl = new THREE.BoxGeometry(0.05, 0.36, 0.36); fl.translate(xf + 0.025, y, z); cans.push(fl);
+    const fl2 = new THREE.BoxGeometry(0.03, 0.28, 0.28); fl2.translate(xf + 0.065, y, z); cans.push(fl2);
+    const bar = new THREE.CylinderGeometry(0.09, 0.1, 0.55, 24, 1, true); bar.rotateZ(-Math.PI / 2 - 0.08); bar.translate(xf + 0.35, y + 0.012, z); cans.push(bar);
+    const lip = new THREE.TorusGeometry(0.093, 0.022, 8, 24); lip.rotateY(Math.PI / 2); lip.translate(xf + 0.62, y - 0.01, z); cans.push(lip);
+    const p0 = new THREE.Vector3(xf + 0.62, y - 0.02, z), p2 = new THREE.Vector3(xf + 2.5, waterY, z), p1 = new THREE.Vector3(xf + 1.45, y + 0.3, z);
+    jets.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 24, 0.055, 10, false));
+    const ring = new THREE.RingGeometry(0.12, 0.42, 28); ring.rotateX(-Math.PI / 2); ring.translate(xf + 2.5, waterY + 0.02, z); splash.push(ring);
+  }
+  if (cans.length) {
+    const m = new THREE.Mesh(mergeGeometries(cans.map(q => q.index ? q.toNonIndexed() : q)), brass); m.castShadow = true; g.add(m);
+    g.add(new THREE.Mesh(mergeGeometries(jets), jetM));
+    g.add(new THREE.Mesh(mergeGeometries(splash), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, depthWrite: false, clippingPlanes: [clip] })));
   }
   return g;
+}
+
+// merge a built group's meshes whose materials match in everything but colour; the colour moves to the vertices
+function compactGroup(groups, into) {
+  into.parent.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(into.matrixWorld).invert(), sets = new Map(), id = t => t ? t.uuid : '-';
+  const q = (v, st) => v == null ? '' : Math.round(v / st);           // near-equal finishes share a draw
+  for (const grp of groups) grp.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || !o.visible || Array.isArray(o.material) || o.onBeforeRender !== THREE.Object3D.prototype.onBeforeRender) return;
+    const m = o.material, g = o.geometry;
+    if (m.lightMap || m.aoMap || g.morphAttributes?.position || !g.attributes.position || !g.attributes.normal) return;
+    const sig = [m.type, m.name, id(m.map), id(m.normalMap), id(m.bumpMap), id(m.alphaMap), id(m.emissiveMap), id(m.roughnessMap), q(m.roughness, 0.2), q(m.metalness, 0.3),
+      q(m.envMapIntensity, 0.3), m.emissive?.getHex(), q(m.emissiveIntensity, 0.3), m.side, m.toneMapped, m.alphaTest, m.transparent, q(m.opacity, 0.08), m.blending, m.depthWrite,
+      m.polygonOffset, m.polygonOffsetFactor, m.flatShading, m.bumpScale, m.normalScale?.x, o.renderOrder, !!g.attributes.uv].join('|');
+    (sets.get(sig) || sets.set(sig, []).get(sig)).push(o);
+  });
+  for (const list of sets.values()) {
+    if (list.length < 2) continue;
+    const allIdx = list.every(o => o.geometry.index);
+    const geos = list.map(o => {
+      const src = o.geometry, g = new THREE.BufferGeometry(), n = src.attributes.position.count;
+      for (const k of ['position', 'normal', 'uv']) if (src.attributes[k]) g.setAttribute(k, toFloat(src.attributes[k]));
+      const c = o.material.color || new THREE.Color(1, 1, 1), col = new Float32Array(n * 3), sc = src.attributes.color;
+      for (let i = 0; i < n; i++) { const f = sc ? [sc.getX(i), sc.getY(i), sc.getZ(i)] : [1, 1, 1]; col[3 * i] = c.r * f[0]; col[3 * i + 1] = c.g * f[1]; col[3 * i + 2] = c.b * f[2]; }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      if (src.index) g.setIndex(Array.from(src.index.array));
+      const mx = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld); g.applyMatrix4(mx);
+      if (mx.determinant() < 0) flipWinding(g);
+      return allIdx ? g : (g.index ? g.toNonIndexed() : g);
+    });
+    const merged = mergeGeometries(geos, false); if (!merged) continue;
+    const mat = list[0].material.clone(); mat.color?.set(1, 1, 1); mat.vertexColors = true; mat.needsUpdate = true;
+    const mesh = new THREE.Mesh(merged, mat); mesh.castShadow = list.some(o => o.castShadow); mesh.receiveShadow = list.some(o => o.receiveShadow); mesh.renderOrder = list[0].renderOrder;
+    into.add(mesh); list.forEach(o => o.removeFromParent());
+  }
+}
+
+// the spa dam in world feet: an L of tile wrapping the spa's two open sides, its outer corner swept round (R 1.6 ft)
+function spaDam(dam, clip) {
+  const w = 0.8, R = 1.6, X0 = dam.min.x, X1 = dam.max.x, Y0 = -dam.max.z, Y1 = -dam.min.z, cx = X0 + R, cy = Y0 + R;
+  const sh = new THREE.Shape(); sh.moveTo(X1, Y0); sh.lineTo(cx, Y0); sh.absarc(cx, cy, R, -Math.PI / 2, -Math.PI, true);
+  sh.lineTo(X0, Y1); sh.lineTo(X0 + w, Y1); sh.lineTo(X0 + w, cy); sh.absarc(cx, cy, R - w, Math.PI, Math.PI * 1.5, false);
+  sh.lineTo(X1, Y0 + w); sh.closePath();
+  const top = dam.max.y, bot = dam.min.y, geo = new THREE.ExtrudeGeometry(sh, { depth: top - bot, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.03, bevelSegments: 2, curveSegments: 28 });
+  geo.rotateX(-Math.PI / 2); geo.translate(0, bot, 0);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const c = cv.getContext('2d'), r = rand(77);
+  c.fillStyle = '#4b4743'; c.fillRect(0, 0, 256, 256);                      // 3 x 6 in tile, dark taupe-grey, thin grout
+  for (let y = 0; y < 8; y++) for (let x = -1; x < 4; x++) { const xx = x * 64 + (y % 2) * 32, t = 0.85 + r() * 0.3;
+    c.fillStyle = `rgb(${Math.round(118 * t)},${Math.round(110 * t)},${Math.round(104 * t)})`; c.fillRect(xx + 2, y * 32 + 2, 60, 28);
+    c.fillStyle = 'rgba(255,255,255,0.08)'; c.fillRect(xx + 2, y * 32 + 2, 60, 6); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(0.5, 0.5); t.anisotropy = 8;
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, roughness: 0.35, clippingPlanes: [clip] })); m.receiveShadow = true; return m;
+}
+
+// the pool's finer points (renderings V8): light caustics on the floor, LED lights, shelf bubblers, umbrella sleeves
+function poolExtras(water, dam, clip) {
+  const g = new THREE.Group(), cp = { clippingPlanes: [clip] }, wy = water.max.y;
+  const X0 = water.min.x, X1 = water.max.x, Z0 = water.min.z, Z1 = water.max.z, xd = dam.isEmpty() ? X1 : dam.min.x, zd = dam.isEmpty() ? Z0 : dam.max.z;
+  const ct = causticTex(), cm = new THREE.MeshBasicMaterial({ map: ct, color: '#9fe6ff', transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, ...cp });
+  const planes = [];
+  const pl = (xa, xb, za, zb, y) => { const q = new THREE.PlaneGeometry(xb - xa, zb - za); q.rotateX(-Math.PI / 2); q.translate((xa + xb) / 2, y, (za + zb) / 2);
+    const P = q.attributes.position, uv = q.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 2.2, P.getZ(i) / 2.2); planes.push(q); };
+  pl(X0 + 0.05, X1 - 0.05, Z0 + 0.05, Z1 - 0.05, wy - 0.07);                   // just under the surface: reads as light on the floor
+  const cmesh = new THREE.Mesh(mergeGeometries(planes), cm); cmesh.renderOrder = 1; g.add(cmesh);
+  // LED lights: a glowing lens in a stainless ring, with a soft bloom on the wall
+  const lens = [], rings = [], bloom = [];
+  const light = (x, y, z, nx, nz, big = 1) => {
+    const a = Math.atan2(nx, nz), put = (geo, list, off) => { geo.rotateY(a); geo.translate(x + nx * off, y, z + nz * off); list.push(geo); };
+    put(new THREE.CircleGeometry(0.3 * big, 28), lens, 0.02); put(new THREE.RingGeometry(0.3 * big, 0.38 * big, 28), rings, 0.021);
+    put(new THREE.PlaneGeometry(3.2 * big, 3.2 * big), bloom, 0.015);
+  };
+  light((X0 + xd) / 2, wy - 1.6, Z1 - 0.02, 0, -1);                           // pool light
+  light(X1 - 0.02, wy - 1.5, (Z0 + zd) / 2, -1, 0, 0.8);                      // spa light
+  light(X1 - 0.02, wy - 0.45, (zd + Z1) / 2, -1, 0, 0.45);                    // shelf microbrite
+  g.add(new THREE.Mesh(mergeGeometries(lens), new THREE.MeshStandardMaterial({ color: '#f2fbff', emissive: '#e8f8ff', emissiveIntensity: 1, roughness: 0.2, ...cp })));
+  g.add(new THREE.Mesh(mergeGeometries(rings), new THREE.MeshStandardMaterial({ color: '#c9cdd0', metalness: 0.9, roughness: 0.25, ...cp })));
+  const bc = document.createElement('canvas'); bc.width = bc.height = 128; const bx = bc.getContext('2d'), gr = bx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(210,245,255,0.9)'); gr.addColorStop(0.25, 'rgba(150,225,255,0.35)'); gr.addColorStop(1, 'rgba(120,200,255,0)'); bx.fillStyle = gr; bx.fillRect(0, 0, 128, 128);
+  const bm = new THREE.Mesh(mergeGeometries(bloom), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(bc), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5, ...cp }));
+  bm.renderOrder = 1; g.add(bm);
+  // two bubblers on the shelf: a low dome of white water with rings, and two umbrella sleeves flush in the shelf
+  const foam = [], sleeves = [];
+  const sx = (xd + X1) / 2 + 1.2, span = Z1 - zd;
+  for (const f of [0.32, 0.68]) {
+    const z = zd + span * f, d = new THREE.SphereGeometry(0.36, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2); d.scale(1, 0.32, 1); d.translate(sx, wy, z); foam.push(d);
+    for (const [r0, r1] of [[0.45, 0.52], [0.68, 0.73]]) { const rg = new THREE.RingGeometry(r0, r1, 32); rg.rotateX(-Math.PI / 2); rg.translate(sx, wy + 0.015, z); foam.push(rg); }
+    const sl = new THREE.RingGeometry(0.07, 0.13, 20); sl.rotateX(-Math.PI / 2); sl.translate(sx - 2.6, wy - 0.66, z); sleeves.push(sl);
+  }
+  const fm = new THREE.Mesh(mergeGeometries(foam.map(q => q.index ? q.toNonIndexed() : q)), new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.7, roughness: 0.3, depthWrite: false, ...cp }));
+  fm.renderOrder = 3; g.add(fm);
+  g.add(new THREE.Mesh(mergeGeometries(sleeves), new THREE.MeshStandardMaterial({ color: '#b7bcc0', metalness: 0.8, roughness: 0.3, ...cp })));
+  return g;
+}
+
+// caustic light network: bright thin cells (distance between the two nearest of scattered points), tileable
+function causticTex() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), img = c.createImageData(S, S), r = rand(2468), pts = [];
+  for (let i = 0; i < 26; i++) pts.push([r() * S, r() * S]);
+  const all = []; for (const [x, y] of pts) for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) all.push([x + dx, y + dy]);
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+    let d1 = 1e9, d2 = 1e9; for (const [px, py] of all) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    const e = Math.sqrt(d2) - Math.sqrt(d1), v = Math.max(0, 1 - e / 9) ** 2.6, i = 4 * (y * S + x);
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * v); img.data[i + 3] = 255;
+  }
+  c.putImageData(img, 0, 0); c.filter = 'blur(2px)'; c.drawImage(cv, 0, 0);
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
 }
 
 // leafy canopy texture: small overlapping leaves in mixed greens with sun-catching highlights, 3 ft tile
@@ -582,35 +842,81 @@ function leafTex() {
   return { map: mk(cv, true), bump: mk(bv, false) };
 }
 
-// a row of pleached trees in world feet along x at depth z: ~6.5 ft clear trunks every ~7.5 ft, one boxed canopy
-// 6.8-13.5 ft high and ~2.6 ft deep, its faces gently lumpy like a clipped hedge
+// a row of pleached trees in world feet along x at depth z (owner, 13 Dec 2026: each tree reads on its own, with a gap
+// between heads, and far more detail): ~6.5 ft clear trunks that fork into the head, each head a clipped, softly
+// squared canopy - a lumpy leafy core for body, hundreds of alpha-cut leaf sprays breaking its outline, a few
+// branch tips showing through. All the trees merge to three draws (core, sprays, bark).
 function pleachedRow(xa, xb, z, clip) {
-  const g = new THREE.Group(), r = rand(31337), lt = leafTex();
-  const leafM = new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 4, roughness: 0.85, clippingPlanes: [clip] });
-  const barkM = new THREE.MeshStandardMaterial({ color: '#6b5d4c', roughness: 0.95, clippingPlanes: [clip] });
-  const y0 = 6.8, y1 = 13.5, D = 2.6, L = xb - xa;
-  const geo = new THREE.BoxGeometry(L, y1 - y0, D, Math.ceil(L * 2), 28, 8);
-  const P = geo.attributes.position, N = geo.attributes.normal, uv = geo.attributes.uv;
-  const nz = (x, y, zz) => Math.sin(x * 1.7 + y * 0.6) * 0.5 + Math.sin(x * 0.53 - zz * 2.1 + y * 1.3) * 0.5 + Math.sin(y * 2.3 + x * 0.21) * 0.35;
-  for (let i = 0; i < P.count; i++) {
-    const x = P.getX(i), y = P.getY(i), zz = P.getZ(i);
-    const d = 0.18 * nz(x, y, zz) + 0.06 * (r() - 0.5);
-    // soften the box: pull the edges in a little so the corners read rounded
-    const ex = Math.abs(x) / (L / 2), ey = Math.abs(y) / ((y1 - y0) / 2), ez = Math.abs(zz) / (D / 2);
-    const edge = Math.max(0, Math.max(ey, ez) - 0.85) * 2 + Math.max(0, ex - 0.98) * 6;
-    P.setXYZ(i, x + N.getX(i) * d, y + N.getY(i) * d - (y > 0 ? edge * 0.25 : 0), zz + N.getZ(i) * d - Math.sign(zz) * edge * 0.2);
-    const ax = Math.abs(N.getX(i)), ay = Math.abs(N.getY(i));
-    uv.setXY(i, (ax > 0.5 ? zz : x) / 3, (ay > 0.5 ? zz : y) / 3);
+  const g = new THREE.Group(), r = rand(31337), lt = leafTex(), cp = { clippingPlanes: [clip] };
+  const leafM = new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 4, roughness: 0.85, ...cp });
+  const sprayM = new THREE.MeshStandardMaterial({ map: sprayTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8, ...cp });
+  const barkM = new THREE.MeshStandardMaterial({ map: barkTex(), roughness: 0.95, ...cp });
+  const L = xb - xa, n = Math.max(2, Math.round(L / 7.2)), pitch = L / n, y0 = 6.6, y1 = 13.2, D = 3.0;
+  const cores = [], sprays = [], bark = [];
+  const nz = (x, y, zz) => Math.sin(x * 2.1 + y * 0.7) * 0.5 + Math.sin(x * 0.63 - zz * 2.4 + y * 1.5) * 0.5 + Math.sin(y * 2.7 + x * 0.31 + zz) * 0.35;
+  for (let t = 0; t < n; t++) {
+    const cx = xa + pitch * (t + 0.5) + (r() - 0.5) * 0.4, W = pitch - 1.3 - r() * 0.4, H = y1 - y0 - r() * 0.6, cy = y0 + H / 2 + 0.2;
+    // core: a superellipsoid head (squared, soft corners) with leafy lumps
+    const core = new THREE.SphereGeometry(1, 40, 28), P = core.attributes.position, uv = core.attributes.uv;
+    for (let i = 0; i < P.count; i++) {
+      let x = P.getX(i), y = P.getY(i), zz = P.getZ(i);
+      const sg = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+      x = sg(x, 0.45); y = sg(y, 0.55); zz = sg(zz, 0.5);                       // squared but rounded
+      const X = x * W / 2, Y = y * H / 2, Z = zz * D / 2, d = 0.22 * nz(X + cx, Y, Z) + 0.08 * (r() - 0.5);
+      const l = Math.hypot(X, Y, Z) || 1;
+      P.setXYZ(i, cx + X + X / l * d, cy + Y + Y / l * d, z + Z + Z / l * d);
+      uv.setXY(i, (X + Z + cx) / 3, Y / 3);
+    }
+    core.computeVertexNormals(); cores.push(core);
+    // leaf sprays scattered over the head's surface, tilted outwards
+    for (let k = 0; k < 240; k++) {
+      const u = r() * 2 - 1, v = r() * 2 - 1, w = r() < 0.5 ? -1 : 1, face = Math.floor(r() * 3);
+      let X, Y, Z; if (face === 0) { X = u * W / 2; Y = v * H / 2; Z = w * D / 2; } else if (face === 1) { X = w * W / 2; Y = v * H / 2; Z = u * D / 2; } else { X = u * W / 2; Y = (w > 0 ? 1 : -0.85) * H / 2; Z = v * D / 2; }
+      const sz = 0.5 + r() * 0.45, q = new THREE.PlaneGeometry(sz, sz);
+      q.rotateZ(r() * Math.PI * 2); q.rotateX((r() - 0.5) * 1.4); q.rotateY(Math.atan2(X, Z) + (r() - 0.5) * 0.9);
+      q.translate(cx + X * (1.02 + r() * 0.08), cy + Y * (1.0 + r() * 0.06), z + Z * (1.05 + r() * 0.1)); sprays.push(q);
+    }
+    // trunk with a slight lean, a flare at the base and three limbs forking into the head
+    const tx = cx + (r() - 0.5) * 0.25, top = y0 + 1.4;
+    const tr = new THREE.CylinderGeometry(0.15, 0.26, top, 14, 6); const TP = tr.attributes.position;
+    for (let i = 0; i < TP.count; i++) { const yy = TP.getY(i) + top / 2, f = Math.max(0, 1 - yy / 0.6); TP.setX(i, TP.getX(i) * (1 + f * 0.5) + yy * 0.01); TP.setZ(i, TP.getZ(i) * (1 + f * 0.5)); }
+    tr.translate(tx, top / 2, z); bark.push(tr);
+    for (let b = 0; b < 4; b++) {
+      const a = (b / 4) * Math.PI * 2 + r(), p0 = new THREE.Vector3(tx, top - 0.6, z);
+      const p2 = new THREE.Vector3(cx + Math.cos(a) * W * 0.42, cy + (r() - 0.2) * H * 0.35, z + Math.sin(a) * D * 0.42);
+      const p1 = new THREE.Vector3((p0.x + p2.x) / 2, p0.y + 1.4, (p0.z + p2.z) / 2);
+      bark.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 8, 0.08 - b * 0.008, 6, false));
+    }
   }
-  geo.computeVertexNormals();
-  const can = new THREE.Mesh(geo, leafM); can.position.set((xa + xb) / 2, (y0 + y1) / 2, z); can.castShadow = can.receiveShadow = true; g.add(can);
-  const n = Math.max(2, Math.round(L / 7.5));
-  for (let i = 0; i <= n; i++) {
-    const x = xa + 0.6 + (L - 1.2) * i / n;
-    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, y0 + 1.2, 10), barkM);
-    tr.position.set(x + (r() - 0.5) * 0.3, (y0 + 1.2) / 2, z + (r() - 0.5) * 0.2); tr.rotation.z = (r() - 0.5) * 0.04; tr.castShadow = true; g.add(tr);
-  }
+  const nonIdx = a => a.map(q => q.index ? q.toNonIndexed() : q);
+  const cm = new THREE.Mesh(mergeGeometries(nonIdx(cores)), leafM); cm.castShadow = cm.receiveShadow = true; g.add(cm);
+  const sm = new THREE.Mesh(mergeGeometries(nonIdx(sprays)), sprayM); sm.castShadow = true; g.add(sm);
+  const bm = new THREE.Mesh(mergeGeometries(nonIdx(bark)), barkM); bm.castShadow = true; g.add(bm);
   return g;
+}
+
+// a spray of small leaves on a transparent ground, for the tree heads' outline
+function sprayTex() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(4321);
+  const greens = ['#2f5a2a', '#3a6b31', '#467a37', '#2a4f26', '#557f3c', '#6a9446', '#3f6e34', '#7fa650'];
+  c.strokeStyle = '#3d3226'; c.lineWidth = 2;
+  for (let s = 0; s < 5; s++) { const a = s * 1.25 + r(); c.beginPath(); c.moveTo(S / 2, S / 2); c.lineTo(S / 2 + Math.cos(a) * S * 0.42, S / 2 + Math.sin(a) * S * 0.42); c.stroke(); }
+  for (let i = 0; i < 150; i++) {
+    const a = r() * Math.PI * 2, d = Math.pow(r(), 0.6) * S * 0.44, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, L = 9 + r() * 9;
+    c.save(); c.translate(x, y); c.rotate(r() * Math.PI * 2); c.fillStyle = greens[Math.floor(r() * greens.length)];
+    c.beginPath(); c.ellipse(0, 0, L, L * 0.55, 0, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(15,35,12,0.4)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-L, 0); c.lineTo(L, 0); c.stroke(); c.restore();
+  }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// grey-brown bark with vertical fissures, tiled up the trunk
+function barkTex() {
+  const S = 128, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(888);
+  c.fillStyle = '#6e6152'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 70; i++) { const x = r() * S; c.strokeStyle = r() < 0.6 ? 'rgba(52,44,36,0.55)' : 'rgba(150,138,120,0.45)'; c.lineWidth = 1 + r() * 2.5;
+    c.beginPath(); c.moveTo(x, 0); for (let y = 0; y <= S; y += 8) c.lineTo(x + Math.sin(y / 9 + i) * 2.5, y); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.repeat.set(2, 6); return t;
 }
 
 function chopStone() {
@@ -720,16 +1026,13 @@ function verandaFireplace(bb, clip, art) {
   const S4 = 6.5, box = (a, b, c, d, e, f, m = stoneM, sc = S4) => add(worldBox(a, b, c, d, e, f, sc), m);
   // heights from the photo (column ~10 ft): hearth 1.5, firebox to 3.4, niche 4.7-7.0
   const hearth = 1.5, fbTop = 3.4, nB = 4.7, nT = 7.0;
-  const fbW = 0.66 * W, nW = 0.64 * W, fbD = 1.35, nD = 0.75, pier = (W - fbW) / 2, npier = (W - nW) / 2;
+  const fbW = 0.66 * W, fbD = 1.35, pier = (W - fbW) / 2;
   box(x0, x1, y0, hearth - 0.12, zA, zB);                                        // hearth base
   box(x0, x1 + 0.2, hearth - 0.12, hearth + 0.04, zA - 0.04, zB + 0.04, ledgeM);  // projecting stone ledge
   box(x0, x1, hearth + 0.04, fbTop, zA, zA + pier); box(x0, x1, hearth + 0.04, fbTop, zB - pier, zB);   // firebox piers
   box(x0, x1 - fbD, hearth + 0.04, fbTop, zA + pier, zB - pier);                 // behind the firebox
-  box(x0, x1, fbTop, nB - 0.1, zA, zB);                                          // band between
-  box(x0, x1 + 0.12, nB - 0.1, nB + 0.02, zA + npier - 0.05, zB - npier + 0.05, ledgeM);   // niche sill
-  box(x0, x1, nB + 0.02, nT, zA, zA + npier); box(x0, x1, nB + 0.02, nT, zB - npier, zB);   // niche piers
-  box(x0, x1 - nD, nB + 0.02, nT, zA + npier, zB - npier);                      // niche back
-  box(x0, x1, nT, y1, zA, zB);                                                   // to the ceiling
+  // owner, 13 Dec 2026: no niche - the stone runs flat from the firebox to the ceiling and the TV sits flush in it
+  box(x0, x1, fbTop, y1, zA, zB);
   // firebox lining: herringbone back and sides, a smooth stone floor
   const fx = x1 - fbD + 0.01, h0 = hearth + 0.04, za = zA + pier + 0.01, zb = zB - pier - 0.01;
   box(fx, fx + 0.02, h0, fbTop, za, zb, brickM, 2);
@@ -743,14 +1046,14 @@ function verandaFireplace(bb, clip, art) {
   sm.rotation.y = Math.PI / 2; sm.position.set(fx + 0.04, (h0 + fbTop) / 2, zc); g.add(sm);
   // owner, 13 Dec 2026: a Samsung Frame TV in the niche, like the living room's - oak frame, art mode. The niche is
   // ~4.0 x 2.3 ft, so the 50" model (44.6 x 25.8 in with its frame) is the size that fits
-  const tvW = 44.6 / 12, tvH = 25.8 / 12, tvD = 1 / 12, bez = 1.6 / 12, tx = x1 - nD, ty = (nB + nT) / 2;
+  const tvW = 44.6 / 12, tvH = 25.8 / 12, tvD = 1 / 12, bez = 1.6 / 12, tx = x1 - tvD + 0.005, ty = (nB + nT) / 2;   // front flush with the stone
   const oakM = new THREE.MeshStandardMaterial({ color: '#c9a678', roughness: 0.62, clippingPlanes: [clip] });
   box(tx, tx + tvD, ty - tvH / 2, ty + tvH / 2, zc - tvW / 2, zc + tvW / 2, oakM, 1);
   const scr = new THREE.Mesh(new THREE.PlaneGeometry(tvW - 2 * bez, tvH - 2 * bez),
     new THREE.MeshBasicMaterial({ map: art, color: '#e9e6df', clippingPlanes: [clip] }));
   scr.rotation.y = Math.PI / 2; scr.position.set(tx + tvD + 0.004, ty, zc); g.add(scr);
-  for (const zz of [zA + npier, zB - npier]) {             // shade the niche and firebox returns
-    for (const [xa, ya, yb, d] of [[x1 - nD, nB, nT, nD], [x1 - fbD, h0, fbTop, fbD]]) {
+  for (const zz of [zA + pier, zB - pier]) {               // shade the firebox returns
+    for (const [xa, ya, yb, d] of [[x1 - fbD, h0, fbTop, fbD]]) {
       const q = new THREE.Mesh(new THREE.PlaneGeometry(d, yb - ya), new THREE.MeshBasicMaterial({ color: '#3a3024', transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: [clip] }));
       q.position.set(xa + d / 2, (ya + yb) / 2, zz + (zz < zc ? 0.006 : -0.006)); g.add(q);
     }

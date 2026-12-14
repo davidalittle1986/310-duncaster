@@ -38,8 +38,9 @@ export const PAINT = Object.fromEntries(PAINTS.map(f => [f.id, f]));
 
 // owner, 13 Dec 2026: room colours and floors from the designer's presentation (Final Full Home Presentation V5)
 const DEFAULT_PAINT = { garage: 'bright_white', dining: 'northern_cliffs', pantry: 'northern_cliffs', quarters: 'natural_cream' };
-export const MODEL_FLOOR = { pantry: 'checker_stone', mud: 'avalon_beige', bath2: 'thassos_mosaic' };
-const DEFAULT_FLOOR = { ...MODEL_FLOOR, powder: 'oak_natural', porch: 'limestone', garage: 'concrete', veranda: 'roman_vanilla' };
+export const MODEL_FLOOR = { pantry: 'checker_stone', mud: 'avalon_beige', bath2: 'thassos_mosaic',
+  hall1: 'avalon_beige', powder: 'avalon_beige' };   // owner, 13 Dec 2026: the mudroom stone runs on to the game room
+const DEFAULT_FLOOR = { ...MODEL_FLOOR, porch: 'limestone', garage: 'concrete', veranda: 'roman_vanilla' };
 export function roomFinish(scheme, roomId) {
   const f = scheme.finishes?.[roomId] || {};
   const floor = f.floor || DEFAULT_FLOOR[roomId] || 'oak_natural';
@@ -56,3 +57,9 @@ export const modelPaint = rid => (/^(garage|porch)$/.test(rid) ? null : PAINT[DE
 // painted cabinetry that keeps its own colour whatever the walls are
 export const MODEL_CABINET = { mud: PAINT.northern_cliffs.color, bath2: PAINT.northern_cliffs.color, game: PAINT.french_toile.color,
   quarters: PAINT.boothbay_gray.color };
+
+// non-furniture finishes listed (with where to buy) at the foot of the Furniture list
+export const FINISH_LINKS = [
+  { title: 'Sandberg Ewa wallpaper, Gray 806-21', brand: 'Wallpaper Twins', where: 'Dining', img: 'data/design/wallpaper_ewa.jpg',
+    url: 'https://wallpapertwins.com/shop/sandberg/ewa/806-21-ewa-gray/' },
+];

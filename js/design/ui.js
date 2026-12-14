@@ -1,6 +1,7 @@
 // Forms and sheets: add / edit a piece, the selected-piece inspector, finishes, schemes, GitHub token.
 import { TYPES, TYPE, WALL_HUNG } from './catalog.js';
-import { FLOORS, PAINTS, roomFinish } from './finishes.js';
+import { asset } from './assets.js';
+import { FLOORS, PAINTS, roomFinish, FINISH_LINKS } from './finishes.js';
 import { fmtFtIn, fmtIn, hits } from './geom.js';
 import { checkToken, state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
   saveScheme, token, setToken, slugify, CLOUD } from './store.js';
@@ -331,7 +332,12 @@ export async function furnitureOverview(scheme, plan, roomAt) {
     g.n++; const r = roomAt(plan, +p.x, +p.y); g.rooms.add(r ? r.name || r.id : 'Outside');
     groups.set(k, g);
   }
-  const inch = f => Math.round(+f * 12 * 4) / 4 + '"';
+  // under 4 ft in inches; 4 ft and over in feet (owner, 13 Dec 2026: a 10' x 14' rug, not 120" x 168")
+  const frac = q => ['', '¼', '½', '¾'][q];
+  const inch = f => {
+    const q = Math.round(+f * 12 * 4); if (q < 48 * 4) return Math.floor(q / 4) + frac(q % 4) + '"';
+    const ft = Math.floor(q / 48), r = q - ft * 48; return r ? `${ft}'-${Math.floor(r / 4)}${frac(r % 4)}"` : `${ft}'`;
+  };
   const byRoom = new Map();
   for (const g of groups.values()) { const r = [...g.rooms][0]; (byRoom.get(r) || byRoom.set(r, []).get(r)).push(g); }
   const total = [...groups.values()].reduce((a, g) => a + g.n, 0);
@@ -349,6 +355,11 @@ export async function furnitureOverview(scheme, plan, roomAt) {
     }
   }
   if (!groups.size) html += '<p>No furniture placed in this design yet.</p>';
+  // finishes that aren't furniture but are bought the same way (owner, 13 Dec 2026)
+  html += '<div class="furn-room">Finishes</div>';
+  for (const f of FINISH_LINKS) html += `<div class="furn-item"><img src="${e(asset(f.img))}" alt="" loading="lazy">
+    <div><b>${e(f.title)}</b><span>${e(f.brand)} · ${e(f.where)}</span></div>
+    <a class="go" href="${e(f.url)}" target="_blank" rel="noopener">Link ↗</a></div>`;
   setTimeout(() => { const c = document.getElementById('furn-close'); if (c) c.onclick = closeModal; });
   openModal(html + '<div class="btns"><button class="pill-btn accent" type="button" id="furn-close">Close</button></div>');
 }

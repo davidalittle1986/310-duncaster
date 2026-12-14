@@ -38,6 +38,7 @@ export function createView3d(host, plan) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = 0.1; controls.screenSpacePanning = true;
+  controls.rotateSpeed = -1;   // owner, 13 Dec 2026: the view turns the way the pointer drags (look-around), not grab-the-model
   const clip = new THREE.Plane(new THREE.Vector3(0, -1, 0), CUT);
   let mode = 'over', room = null;
   let dirty = true, anim = null, running = false;

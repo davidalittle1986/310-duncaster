@@ -61,7 +61,7 @@
     "img": "data/design/products/hito.jpg",
     "title": "Hito Dining Chair",
     "brand": "Four Hands (via Daniel House Club)",
-    "finish": "Villa Olive"
+    "finish": "Royal blue textured seat, Villa Olive back"
   },
   "https://www.bassettfurniture.com/pdp/living-chairs/pippa-accent-chair-with-spool-styled-wood-frame/68813.html": {
     "img": "data/design/products/pippa.jpg",
@@ -72,5 +72,10 @@
     "img": "data/design/products/corinna.jpg",
     "title": "Corinna Slope Arm Swivel Glider",
     "brand": "Bassett"
+  },
+  "https://goodbonesfurniture.com/products/lipton-console-table": {
+    "title": "Lipton 2 Drawer Console Table",
+    "brand": "Good Bones Furniture",
+    "finish": "Cerejeira veneer, wood top"
   }
 }
