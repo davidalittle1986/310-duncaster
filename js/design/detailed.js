@@ -772,6 +772,17 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       }
     }
   }
+  // owner, 14 Dec 2026 (second pass): two faces looking into the pantry still read wrong - the nook's north wall (the
+  // kitchen sink run's back, painted above but sitting in a dark patch of the bake, so it showed brown) and the rift-oak
+  // end of the pantry built-in. Both get a Northern Cliffs panel just proud of the face, lit like the dining shelves'
+  // painted uppers and merged into their draw.
+  {
+    const panel = (x0, x1, y0, y1, z) => { const q = new THREE.PlaneGeometry(x1 - x0, y1 - y0); q.rotateY(Math.PI); q.translate((x0 + x1) / 2, (y0 + y1) / 2, z); q.deleteAttribute('uv'); return q; };
+    const g = mergeGeometries([panel(31.48, 33.43, 3.06, 11.0, -42.755), panel(33.75, 34.67, 0.0, 10.9, -38.415)]);
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(modelPaint('pantry') || PAINT.alabaster.color).multiplyScalar(0.8), roughness: 0.6, clippingPlanes: [clip] });
+    const mesh = new THREE.Mesh(g, m); mesh.name = 'PantryFacePanels'; mesh.receiveShadow = true;
+    const grp = new THREE.Group(); grp.scale.setScalar(FT); grp.add(mesh); grp.userData.veranda = true; root.add(grp);
+  }
   // the hand-built groups (veranda, pool, stair, decor...): their parts merge too, one draw per look - parts differing
   // only in flat colour share a draw with the colour carried per vertex
   { const built = root.children.filter(c => c.userData.veranda), into = new THREE.Group();
