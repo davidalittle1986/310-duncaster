@@ -38,7 +38,7 @@ export const V = {
 "data/design/products/thornton.jpg": "8ef99ef205",
 "data/design/products/vintners.jpg": "0866751ec6",
 "data/design/products/webb.jpg": "901c932f27",
-"data/design/taj_mahal.jpg": "db893dd332",
+"data/design/taj_mahal.jpg": "3db0e737ff",
 "data/design/wallpaper_ewa.jpg": "961cd3d183",
 "data/design/web/house.glb.gz": "b95e114eba",
 "data/design/web/lm.json": "de1d06882d",
