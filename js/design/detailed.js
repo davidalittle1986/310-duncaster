@@ -13,6 +13,7 @@ import { buildSconces } from './sconces.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
+import { buildIsland } from './island.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -487,9 +488,10 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const st = buildStair(clip, { floorMap, white: PAINT.alabaster.color }); st.scale.setScalar(FT); st.userData.veranda = true; root.add(st);
   }
   // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out so the top overhangs that end for
-  // more seating; the base is closed with a rift-oak end panel
+  // more seating. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
+  // slab base goes, its stone top stays
   {
-    const cut = c => c.x > 24.0 && c.x < 27.95 && c.z > -25.97 && c.z < -23.8 && c.y > 0.02 && c.y < 2.9;
+    const cut = c => c.x > 24.0 && c.x < 27.95 && c.z > -34.6 && c.z < -23.8 && c.y > 0.02 && c.y < 2.9;
     const v = new THREE.Vector3(), c = new THREE.Vector3(); let oakM = null;
     const hit = []; root.traverse(o => { if (o.isMesh && /^Builtins/.test(o.name) && !Array.isArray(o.material)) hit.push(o); });
     for (const o of hit) {
@@ -503,10 +505,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
     if (oakM) {
-      const m = new THREE.MeshBasicMaterial({ map: oakM.map, color: '#d9cdb9', clippingPlanes: [clip] });
-      const pg = new THREE.BoxGeometry(27.81 - 24.14, 2.92, 0.06); pg.translate((24.14 + 27.81) / 2, 1.46, -25.99 + 0.03);
-      const P = pg.attributes.position, uv = pg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 3, P.getY(i) / 3);
-      const end = new THREE.Mesh(pg, m), eg = new THREE.Group(); eg.add(end);
+      const eg = buildIsland(clip, { oakMap: oakM.map });
       const fg = new THREE.PlaneGeometry(27.81 - 24.14 + 0.1, 25.99 - 23.87 + 0.1); fg.rotateX(-Math.PI / 2);   // the oak floor under the old cabinet
       fg.translate((24.14 + 27.81) / 2, 0.03, -(23.87 + 25.99) / 2);
       { const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / MODEL_TILE_FT, -P.getZ(i) / MODEL_TILE_FT); }
