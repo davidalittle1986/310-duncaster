@@ -133,6 +133,13 @@ $('#finish-btn').onclick = () => finishesForm(plan, p2.room?.id || 'great', id =
 $('#schemes-btn').onclick = () => schemesForm();
 $('#save-btn').onclick = () => doSave();
 $('#undo-btn').onclick = () => { if (!undo()) toast('Nothing to undo'); };
+// owner, 14 Dec 2026: a double click (or double tap on a phone) on the title goes home - the whole floor, in 2D
+{
+  const home = async () => { p2.select(null); if (p2.measuring) setMeasuring2d(false); if (view !== '2d') await setView('2d'); chooseRoom(''); };
+  const t = $('.title'); let last = 0;
+  t.style.cursor = 'pointer'; t.style.userSelect = 'none'; t.style.webkitUserSelect = 'none'; t.style.touchAction = 'manipulation';
+  t.addEventListener('pointerup', e => { const now = e.timeStamp; if (now - last < 350) { last = 0; home(); } else last = now; });
+}
 
 // 2D <-> 3D
 let measuring = false;

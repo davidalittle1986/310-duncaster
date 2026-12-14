@@ -42,6 +42,10 @@ export function buildStair(clip, { floorMap, white }) {
     (parts.get(m) || parts.set(m, []).get(m)).push(g.index ? g.toNonIndexed() : g); return g; };
   const box = (x0, x1, y0, y1, z0, z1, m) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return add(g, m); };
 
+  // ── the square corner landing (owner, 14 Dec 2026: the model's floor here was still the winder's triangle) ──
+  box(33.67, 37.95, 3.2, LAND - 0.1, -24.9, -21.05, paint);                     // the platform under it, painted
+  { const t = box(33.67, 37.95 + 0.07, LAND - 0.1, LAND, -24.9, -21.05 + 0.07, tread); planarUV(t, 'y'); }   // oak, nosed on both open edges
+  box(37.9, 38.72, 2.6, 3.39, -21.12, -21.05, paint);                             // close the skirt under the flight's top tread
   // ── the landing's two straight steps (replacing the diagonal winders) ──
   const steps = [[-24.9, -26.19, 4.65], [-26.19, -27.47, 5.23]];
   for (const [zf, zb, top] of steps) {

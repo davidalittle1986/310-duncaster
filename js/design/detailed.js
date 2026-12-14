@@ -13,12 +13,14 @@ import { buildSconces } from './sconces.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
-import { buildIsland } from './island.js';
+import { buildIsland, ISLAND_DX } from './island.js';
+import { buildPantrySink } from './sinks.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
 const FT = 0.3048;
 const MODEL_TILE_FT = 5.2 / FT;                     // the floor layers' UVs repeat every 5.2 m (export_glb FLOOR_TILE)
+const AVALON_RUN = new Set(['hall1', 'powder', 'mud']), AVALON_TONE = '#e6e1d8';   // the stone run into the game room
 
 let ktx2 = null;
 export function ktx2Loader(renderer) {
@@ -217,6 +219,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       for (const o of meshes) {
         o.visible = !!id;
         if (id) { o.material.map = floorMap(id) || o.userData.baseMap; o.material.needsUpdate = true; }
+        // owner, 14 Dec 2026: the stone in the halls should read as light as the corridor into the game room, which has
+        // no baked light of its own - so the Avalon Beige run drops the model's darker bake and takes the corridor's tone
+        if (!('lm' in o.userData)) o.userData.lm = o.material.lightMap;
+        const flat = id === 'avalon_beige' && AVALON_RUN.has(rid);
+        o.material.lightMap = flat ? null : o.userData.lm; o.material.color.set(flat ? AVALON_TONE : '#ffffff');
       }
     }
     for (const [rid, meshes] of Object.entries(layers.paint)) {
@@ -239,18 +246,20 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   //   - the mudroom and bath 2 cabinetry is Northern Cliffs over Alabaster walls (fixed);
   //   - the guest wardrobe is Boothbay Gray.
   const PAINT_WITH_WALLS = {
-    dining: { re: /^(Builtins|Walls_Exterior)$/, M: 1.6 },   // the shelf wall's end bay runs a little past the room's outline
+    dining: { re: /^(Builtins|Walls_Exterior)$/, M: 1.6,       // the shelf wall's end bay runs a little past the room's outline,
+      extra: [[46.3, 17.9, 48.6, 21.1]] },                     // and its end filler (plan y 20.06-21.05) further still
     pantry: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 }, quarters: { re: /^(Builtins|Walls_Exterior)$/, M: 0.25 },
     mud: { re: /^Builtins$/, M: 0.25, fixed: true }, bath2: { re: /^Builtins$/, M: 0.25, fixed: true },
     game: { re: /^Walls_Exterior$/, M: 0.6, fixed: true },     // window returns, painted with the shiplap (French Toile)
   };
   const splitPieces = new Set(), trimMats = {};
   root.updateMatrixWorld(true);
-  for (const [rid, { re: objRe, M, fixed }] of Object.entries(PAINT_WITH_WALLS)) {
+  for (const [rid, { re: objRe, M, fixed, extra = [] }] of Object.entries(PAINT_WITH_WALLS)) {
     const rm = plan?.rooms.find(r => r.id === rid); if (!rm) continue;
     const pw = root.getObjectByName(`Wallpaper__${rid}`);   // the papered wall keeps white trim and wainscot
     const pwb = pw ? new THREE.Box3().setFromObject(pw).expandByScalar(0.6) : null;
-    const inRoom = (x, z) => rm.rects.some(([a, b, c, d]) => x > a - M && x < c + M && -z > b - M && -z < d + M)
+    const inRoom = (x, z) => (rm.rects.some(([a, b, c, d]) => x > a - M && x < c + M && -z > b - M && -z < d + M)
+      || extra.some(([a, b, c, d]) => x > a && x < c && -z > b && -z < d))
       && !(pwb && x > pwb.min.x && x < pwb.max.x && z > pwb.min.z && z < pwb.max.z);
     const found = [];
     root.traverse(o => { if (o.isMesh && !splitPieces.has(o) && (objRe.test(o.name) || objRe.test(o.parent?.name || '')) && !Array.isArray(o.material)
@@ -271,6 +280,37 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       (layers.trim[rid] ||= []).push(piece);
       if (outs.length) o.geometry = part(outs); else o.removeFromParent();
     }
+  }
+  // owner, 14 Dec 2026: the dining shelf wall's upper cabinets read as flat slabs. Give them inset shaker doors over the
+  // model's fronts, a light rail under them and a crown along the top with returns at both ends, painted with the room
+  {
+    const X = 46.89, Z0 = -21.05, Z1 = -11.04, Y0 = 8.79, Y1 = 9.68, parts = [];
+    const bx = (x0, x1, y0, y1, z0, z1) => { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); parts.push(b); };
+    const N = 5, w = (Z1 - Z0) / N, gap = 0.012, st = 0.11;
+    for (let i = 0; i < N; i++) {                                   // a door: frame proud of the face, a panel set back in it
+      const a = Z0 + i * w + gap, b = Z0 + (i + 1) * w - gap;
+      bx(X - 0.06, X, Y0 + 0.01, Y0 + 0.01 + st, a, b); bx(X - 0.06, X, Y1 - 0.01 - st, Y1 - 0.01, a, b);
+      bx(X - 0.06, X, Y0 + 0.01, Y1 - 0.01, a, a + st); bx(X - 0.06, X, Y0 + 0.01, Y1 - 0.01, b - st, b);
+      bx(X - 0.035, X, Y0 + 0.01 + st, Y1 - 0.01 - st, a + st, b - st);
+    }
+    bx(X - 0.1, X, Y0 - 0.06, Y0 + 0.005, Z0 - 0.04, Z1 + 0.04);    // light rail
+    // crown: an ogee swept round the front and both ends, mitred at the corners, dying into the wall behind
+    const prof = [[0, 0], [0.03, 0]], cv = new THREE.CubicBezierCurve(new THREE.Vector2(0.03, 0), new THREE.Vector2(0.12, 0.02), new THREE.Vector2(0.06, 0.16), new THREE.Vector2(0.17, 0.2));
+    for (const q of cv.getPoints(8).slice(1)) prof.push([q.x, q.y]); prof.push([0.2, 0.2], [0.2, 0.25], [0, 0.25]);
+    const WB = 47.26, cy = Y1 - 0.02, path = [[WB, Z0], [X, Z0], [X, Z1], [WB, Z1]];
+    const out = [[0, -1], [-1, 0], [0, 1]];                         // each run's outward direction (x, z)
+    const mit = path.map((_, k) => { const a = out[Math.max(0, k - 1)], b = out[Math.min(out.length - 1, k)]; const d = 1 + a[0] * b[0] + a[1] * b[1]; return [(a[0] + b[0]) / d, (a[1] + b[1]) / d]; });
+    const pos = [];
+    for (let k = 0; k < path.length - 1; k++) for (let i = 0; i < prof.length - 1; i++) {
+      const V = (kk, ii) => [path[kk][0] + prof[ii][0] * mit[kk][0], cy + prof[ii][1], path[kk][1] + prof[ii][0] * mit[kk][1]];
+      const a = V(k, i), b = V(k + 1, i), c = V(k + 1, i + 1), d = V(k, i + 1); pos.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c);   // both faces
+    }
+    { const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.computeVertexNormals(); parts.push(cg); }
+    const geo = mergeGeometries(parts.map(q => { q.deleteAttribute('uv'); return q.index ? q.toNonIndexed() : q; }));
+    // in the dining room's paint (Northern Cliffs, fixed by the owner); it merges with the other built pieces to save a draw
+    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(modelPaint('dining') || PAINT.alabaster.color).multiplyScalar(0.8), roughness: 0.6, clippingPlanes: [clip] });
+    const mesh = new THREE.Mesh(geo, m); mesh.name = 'ShelfWallUppers'; mesh.castShadow = mesh.receiveShadow = true;
+    const grp = new THREE.Group(); grp.scale.setScalar(FT); grp.add(mesh); grp.userData.veranda = true; root.add(grp);
   }
   // the wainscot below the dining wallpaper stays white: that wall's paint layer is split off and kept Alabaster
   const paperW = root.getObjectByName('Wallpaper__dining');
@@ -472,7 +512,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   {
     const gone = []; root.traverse(o => { if (o.isMesh && /^Stair_Rails/.test(o.name)) gone.push(o); });
     for (const o of gone) o.parent.remove(o);
-    const cut = c => c.y > 4.3 && c.y < 5.35 && ((c.x > 33.75 && c.x < 37.75 && c.z > -27.4 && c.z < -21.15) || (c.x > 33.75 && c.x < 38.0 && c.z >= -21.15 && c.z < -20.95));
+    const cut = c => (c.y > 4.3 && c.y < 5.35 && ((c.x > 33.75 && c.x < 37.75 && c.z > -27.4 && c.z < -21.15) || (c.x > 33.75 && c.x < 38.0 && c.z >= -21.15 && c.z < -20.95)))
+      || (c.y > 3.9 && c.y < 4.1 && c.x > 33.7 && c.x < 37.96 && c.z > -24.95 && c.z < -21.0);   // 14 Dec 2026: the winder's triangular landing tread
     const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
     root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position) hit.push(o); });
     for (const o of hit) {
@@ -487,8 +528,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     }
     const st = buildStair(clip, { floorMap, white: PAINT.alabaster.color }); st.scale.setScalar(FT); st.userData.veranda = true; root.add(st);
   }
-  // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out so the top overhangs that end for
-  // more seating. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
+  // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out for more seating; 14 Dec 2026 it is
+  // back, so the only overhang is the seating side. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
   // slab base goes, its stone top stays
   {
     const cut = c => c.x > 24.0 && c.x < 27.95 && c.z > -34.6 && c.z < -23.8 && c.y > 0.02 && c.y < 2.9;
@@ -504,18 +545,61 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (!n) continue;
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
+    let stoneMap = null;
+    { // the model's stone top (and the plate under it) give way to the island's own slab with its sink cut-out
+      const inTop = c => c.x > 22.4 && c.x < 28.2 && c.z > -34.9 && c.z < -23.5 && c.y > 2.85 && c.y < 3.4;
+      const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+      root.traverse(o => { if (o.isMesh && /^Builtins/.test(o.name) && !Array.isArray(o.material)) hit.push(o); });
+      for (const o of hit) {
+        const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+        const keep = [], move = [];
+        for (let t = 0; t < idx.length; t += 3) {
+          c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+          c.divideScalar(3); (inTop(c) ? move : keep).push(idx[t], idx[t + 1], idx[t + 2]);
+        }
+        if (!move.length) continue;
+        if (/^fin_stone/.test(o.material.name)) stoneMap ||= o.material.map;
+        const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep);
+        o.geometry = ng;
+      }
+    }
     if (oakM) {
-      const eg = buildIsland(clip, { oakMap: oakM.map });
-      const fg = new THREE.PlaneGeometry(27.81 - 24.14 + 0.1, 25.99 - 23.87 + 0.1); fg.rotateX(-Math.PI / 2);   // the oak floor under the old cabinet
-      fg.translate((24.14 + 27.81) / 2, 0.03, -(23.87 + 25.99) / 2);
+      const eg = buildIsland(clip, { oakMap: oakM.map, stoneMap });
+      // the floor's bake is dim and grey where the old base stood: a fresh strip of oak over the part the move uncovers
+      const x0 = 27.81 + ISLAND_DX - 0.05, x1 = 27.85, fg = new THREE.PlaneGeometry(x1 - x0, 34.6 - 23.8); fg.rotateX(-Math.PI / 2);
+      fg.translate((x0 + x1) / 2, 0.03, -(23.8 + 34.6) / 2);
       { const P = fg.attributes.position, uv = fg.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / MODEL_TILE_FT, -P.getZ(i) / MODEL_TILE_FT); }
-      eg.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: floorMap('oak_natural'), color: '#c8c1b5', clippingPlanes: [clip] }))); eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
+      eg.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: floorMap('oak_natural'), color: '#d8c5a8', clippingPlanes: [clip] })));
+      eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
+    }
+    { // owner, 14 Dec 2026: the pantry's sink under the window - out go the run's painted top and the sink plate
+      const inRun = c => c.x > 31.45 && c.x < 33.65 && c.z > -48.7 && c.z < -42.85 && c.y > 2.88 && c.y < 2.96;
+      const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+      root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position && !o.userData.veranda) hit.push(o); });
+      for (const o of hit) {
+        const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+        const keep = []; let n = 0;
+        for (let t = 0; t < idx.length; t += 3) {
+          c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+          c.divideScalar(3); if (inRun(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+        }
+        if (!n) continue;
+        const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+      }
+      const ps = buildPantrySink(clip, { stoneMap }); ps.scale.setScalar(FT); ps.userData.veranda = true; root.add(ps);
     }
   }
   // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
   { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
   { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
   { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
+  // owner, 14 Dec 2026: the model's reeded fringe under the kitchen and great room base cabinets read as odd vertical
+  // slats. It goes, and each run gets a clean arched apron between square feet, flush with the old front
+  reviseAprons(root, [
+    { group: 'Kitchen_RangeWall', axis: 'x', face: 31.19, out: -1, color: '#a59b89' },
+    { group: 'Kitchen_SinkWall', axis: 'z', face: -40.73, out: 1, color: '#a3865f' },
+    { group: 'GreatRoom_NicheBases', axis: 'x', face: 2.48, out: 1, color: '#a3865f' },
+  ], clip);
 
   // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
   const roof = [];
@@ -595,6 +679,80 @@ const ALABASTER_L = lum(new THREE.Color(PAINT.alabaster.color));
 function paintTone(c, hex) {
   c.set(hex); const t = Math.min(1, Math.max(0, (lum(c) - 0.45) / (ALABASTER_L - 0.45)));
   return c.multiplyScalar(0.6 + 0.4 * t);
+}
+
+// Cut a cabinet run's toe band (everything below its bottom rail, at its front) and rebuild it as square feet with
+// arched aprons between them, lit live in the run's colour.
+function reviseAprons(root, specs, clip) {
+  const RAIL = 0.335, BAND = 0.09, T = 0.06;
+  root.updateMatrixWorld(true);
+  for (const { group, axis, face, out, color } of specs) {
+    const meshes = []; root.traverse(o => { if (o.isMesh && o.parent?.name === group && !Array.isArray(o.material)) meshes.push(o); });
+    if (!meshes.length) continue;
+    const A = axis === 'x' ? 0 : 2, S = axis === 'x' ? 2 : 0;          // depth axis (0 = x, 2 = z) and the run's axis
+    const spans = [], feet = [];
+    const v = new THREE.Vector3();
+    for (const o of meshes) {
+      const g = o.geometry, att = {}; for (const [k, a] of Object.entries(g.attributes)) att[k] = toFloat(a).array;
+      const P = att.position, idx = g.index ? Array.from(g.index.array) : Array.from({ length: g.attributes.position.count }, (_, i) => i);
+      const keep = []; let cut = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        const w = []; for (let k = 0; k < 3; k++) { const i = idx[t + k]; w.push(v.set(P[3 * i], P[3 * i + 1], P[3 * i + 2]).applyMatrix4(o.matrixWorld).toArray()); }
+        const inBand = w.every(p => p[1] < RAIL && Math.abs(p[A] - face) < BAND);
+        if (!inBand) { keep.push(idx[t], idx[t + 1], idx[t + 2]); continue; }
+        cut++;
+        const s0 = Math.min(...w.map(p => p[S])), s1 = Math.max(...w.map(p => p[S])), y0 = Math.min(...w.map(p => p[1]));
+        spans.push([s0, s1]);
+        if (s1 - s0 > 0.15 && y0 < 0.02 && !/shadow/.test(o.material.name)) feet.push([s0, s1]);
+      }
+      if (!cut) continue;
+      const ng = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) ng.setAttribute(k, new THREE.BufferAttribute(att[k], a.itemSize)); ng.setIndex(keep);
+      o.geometry = ng.toNonIndexed();
+    }
+    if (!spans.length) continue;
+    const merge = (list, gap) => { const r = []; for (const [a, b] of list.sort((p, q) => p[0] - q[0])) { const l = r[r.length - 1]; if (l && a <= l[1] + gap) l[1] = Math.max(l[1], b); else r.push([a, b]); } return r; };
+    const runs = merge(spans, 0.25), fts = merge(feet, 0.03).filter(([a, b]) => b - a > 0.12);
+    const tris = { x: [], y: [], z: [] };                               // by face direction, for the matching mesh
+    const W = (sv, y, d) => { const p = [0, y, 0]; p[S] = sv; p[A] = face - out * d; return p; };   // d: depth back from the front
+    const quad = (dir, a, b, c, d) => tris[dir].push(a, b, c, a, c, d);
+    const front = axis;
+    for (const [r0, r1] of runs) {
+      let fl = fts.filter(([a, b]) => a >= r0 - 0.05 && b <= r1 + 0.05);
+      if (!fl.length || fl[0][0] - r0 > 0.3) fl.unshift([r0, r0 + 0.2]);
+      if (r1 - fl[fl.length - 1][1] > 0.3) fl.push([r1 - 0.2, r1]);
+      for (const [a, b] of fl) {                                        // square feet, floor to rail
+        quad(front, W(a, 0, 0), W(b, 0, 0), W(b, RAIL, 0), W(a, RAIL, 0));
+        const side = axis === 'x' ? 'z' : 'x';
+        for (const sv of [a, b]) { const q = [W(sv, 0, T), W(sv, 0, 0), W(sv, RAIL, 0), W(sv, RAIL, T)]; quad(side, ...q); quad(side, ...q.reverse()); }   // both windings
+      }
+      for (let i = 0; i < fl.length - 1; i++) {                          // an arched apron between each pair of feet
+        const a = fl[i][1], b = fl[i + 1][0], L = b - a; if (L < 0.05) continue;
+        const lo = 0.1, hi = L > 0.8 ? 0.22 : 0.16, N = Math.max(6, Math.round(L / 0.08));
+        const yb = t => lo + (hi - lo) * Math.pow(Math.sin(Math.PI * t), 0.55);
+        for (let k = 0; k < N; k++) {
+          const t0 = k / N, t1 = (k + 1) / N, s0 = a + L * t0, s1 = a + L * t1;
+          quad(front, W(s0, yb(t0), 0), W(s1, yb(t1), 0), W(s1, RAIL, 0), W(s0, RAIL, 0));
+          quad('y', W(s0, yb(t0), T), W(s1, yb(t1), T), W(s1, yb(t1), 0), W(s0, yb(t0), 0));
+        }
+      }
+    }
+    // the new faces, lit live in the run's colour (merged with the other built-ins, so no extra draws)
+    const pos = [];
+    for (const dir of ['x', 'y', 'z']) {
+      const list = tris[dir];
+      for (let t = 0; t < list.length; t += 3) {
+        const a = new THREE.Vector3().fromArray(list[t]), b = new THREE.Vector3().fromArray(list[t + 1]), c = new THREE.Vector3().fromArray(list[t + 2]);
+        const n = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a));
+        let flip = false;
+        if (dir === 'y') flip = n.y > 0; else if (dir === axis) flip = Math.sign(n.getComponent(A)) !== Math.sign(out);
+        pos.push(...a.toArray(), ...(flip ? c : b).toArray(), ...(flip ? b : c).toArray());
+      }
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.6, clippingPlanes: [clip] }));
+    mesh.receiveShadow = true; const grp = new THREE.Group(); grp.name = `${group}_Apron`; grp.add(mesh);
+    grp.scale.setScalar(FT); grp.userData.veranda = true; root.add(grp);
+  }
 }
 
 // a float copy of any (quantized, interleaved) attribute

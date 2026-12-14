@@ -2,21 +2,27 @@
 // Rift white oak in a soft greige stain, furniture-style: inset doors and drawers in a face frame, each panel framed
 // by an applied rounded moulding with darker glaze in its profile, reeded top drawers, a moulded plinth on the
 // seating side and ends, a recessed toe with ogee bracket feet on the working side.
-//   working side (faces the range, +x):  drawers | dishwasher panel | sink-base doors | drawers  (north to south)
-//   seating side (-x, under the overhang): five full-height raised panels
-//   south end: a reeded drawer over a pair of doors;  north end (the seating overhang): two raised panels
+//   working side (faces the range, +x):  doors | drawers | dishwasher panel | sink-base doors | drawers  (north to south)
+//   seating side (-x, under the overhang): six full-height raised panels
+//   south end: a reeded drawer over a pair of doors;  north end: two raised panels
+// Owner, 14 Dec 2026: the north end cabinet is back (plan y 23.87-25.99) - the only overhang is the seating side.
 // The stone top, sink wall and stools stay the model's. Everything merges to a handful of draws.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { roundRect, basin, mainFaucet, roFaucet, soapDispenser, airGap } from './sinks.js';
 
-const X0 = 24.14, X1 = 27.81, ZS = -34.52, ZN = -25.99, TOP = 2.92;   // base footprint and the stone's underside
+// owner, 14 Dec 2026 (site photo): the island was set 52 in off the range wall's base cabinets (front at x 31.19),
+// 11.4 in further than the drawings - the whole island moves that much toward the seating side
+export const ISLAND_DX = (31.19 - 52 / 12) - 27.81;
+const X0 = 24.14 + ISLAND_DX, X1 = 27.81 + ISLAND_DX, ZS = -34.52, ZN = -23.87, TOP = 2.92;   // base footprint and the stone's underside
 const PL = 0.36, OPEN0 = 0.46, OPEN1 = 2.80, ST = 0.125, GAP = 0.012;  // plinth height, openings, stile width, reveal
 
-export function buildIsland(clip, { oakMap } = {}) {
+export function buildIsland(clip, { oakMap, stoneMap } = {}) {
   const g = new THREE.Group(); g.name = 'KitchenIsland';
   const cp = { clippingPlanes: [clip] };
   const oakTex = oakMap || fallbackOak();
-  const parts = { oak: [], oakDark: [], glaze: [], reed: [], brass: [], shadow: [] };
+  const parts = { oak: [], oakDark: [], glaze: [], reed: [], brass: [], shadow: [], stone: [], sink: [], nickel: [], dark: [] };
+  let sinkSpan = null;
 
   // ---- a face of the island: local u along it, v up, w out of it ------------------------------------------------
   const face = (cx, cz, nx, nz, L) => {
@@ -103,11 +109,15 @@ export function buildIsland(clip, { oakMap } = {}) {
   // ---- the four faces -------------------------------------------------------------------------------------------
   const D = X1 - X0, LEN = ZN - ZS, cx = (X0 + X1) / 2, cz = (ZS + ZN) / 2;
   // carcass inside it all
-  g.add(new THREE.Mesh(box(X0 + 0.08, X1 - 0.08, 0.02, TOP - 0.01, ZS + 0.08, ZN - 0.08), new THREE.MeshBasicMaterial({ color: '#3b3128', ...cp })));
+  { const cb = box(X0 + 0.08, X1 - 0.08, 0.02, TOP - 0.01, ZS + 0.08, ZN - 0.08).toNonIndexed(), P = cb.attributes.position, N = cb.attributes.normal, keep = [];
+    for (let i = 0; i < P.count; i += 3) if (N.getY(i) < 0.5) for (let k = 0; k < 3; k++) keep.push(P.getX(i + k), P.getY(i + k), P.getZ(i + k));   // open top: the basin shows
+    const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); og.computeVertexNormals();
+    og.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(keep.length / 3 * 2), 2));   // so it merges with the other flat-colour parts
+    g.add(new THREE.Mesh(og, new THREE.MeshBasicMaterial({ color: '#3b3128', ...cp }))); }
 
   { // working side, north to south: drawer stack | dishwasher panel | sink-base pair | drawer stack
     const F = face(X1, cz, 1, 0, LEN); toeAndFeet(F);
-    const [a, b, c, d] = frame(F, [1.65, 2.0, 2.9, 1.65], { corner: 0.16 });
+    const [n0, a, b, c, d] = frame(F, [2.0, 1.65, 2.0, 2.9, 1.65], { corner: 0.16 }); sinkSpan = c;
     for (const [u0, u1] of [a, d]) {                                                         // reeded drawer over two drawers
       const h = OPEN1 - OPEN0, rd = 0.5, rest = (h - rd - 2 * ST) / 2;
       reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
@@ -116,6 +126,13 @@ export function buildIsland(clip, { oakMap } = {}) {
       F.put(box(u0, u1, OPEN0 + rest, OPEN0 + rest + ST, -0.06, 0), parts.oak);
       panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN0 + rest - GAP, 0.15);
       const m = (u0 + u1) / 2; pull(F, m, OPEN1 - rd / 2, 0.42); pull(F, m, OPEN1 - rd - ST - rest / 2, 0.42); pull(F, m, OPEN0 + rest / 2, 0.42);
+    }
+    { // north bay: a reeded drawer over a pair of doors
+      const [u0, u1] = n0, rd = 0.5, m = (u0 + u1) / 2;
+      reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
+      F.put(box(u0, u1, OPEN1 - rd - ST, OPEN1 - rd, -0.06, 0), parts.oak);
+      panelFront(F, u0 + GAP, m - GAP / 2, OPEN0 + GAP, OPEN1 - rd - ST - GAP); panelFront(F, m + GAP / 2, u1 - GAP, OPEN0 + GAP, OPEN1 - rd - ST - GAP);
+      pull(F, m, OPEN1 - rd / 2, 0.55); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
     }
     { // dishwasher: one integrated panel styled as a drawer over a door
       const [u0, u1] = b, split = OPEN1 - 0.5;
@@ -131,7 +148,7 @@ export function buildIsland(clip, { oakMap } = {}) {
   }
   { // seating side: five full-height raised panels on the moulded plinth
     const F = face(X0, cz, -1, 0, LEN); plinth(F);
-    for (const [u0, u1] of frame(F, [1, 1, 1, 1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
+    for (const [u0, u1] of frame(F, [1, 1, 1, 1, 1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
   }
   { // south end: reeded drawer over a pair of doors
     const F = face(cx, ZS, 0, -1, D); plinth(F);
@@ -141,7 +158,7 @@ export function buildIsland(clip, { oakMap } = {}) {
     panelFront(F, u0 + GAP, m - GAP / 2, OPEN0 + GAP, OPEN1 - rd - ST - GAP); panelFront(F, m + GAP / 2, u1 - GAP, OPEN0 + GAP, OPEN1 - rd - ST - GAP);
     pull(F, m, OPEN1 - rd / 2, 0.55); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
   }
-  { // north end, under the seating overhang: two raised panels
+  { // north end: two raised panels
     const F = face(cx, ZN, 0, 1, D); plinth(F);
     for (const [u0, u1] of frame(F, [1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
   }
@@ -164,19 +181,46 @@ export function buildIsland(clip, { oakMap } = {}) {
     sm.renderOrder = -1; g.add(sm);
   }
 
+  // ---- the stone top, with an eased edge and the sink cut-out --------------------------------------------------------
+  // owner, 14 Dec 2026: a 33.5 in white undermount sink centred on the sink-base doors, 3.5 in back from the working
+  // edge; behind it (left to right from the working side) the RO faucet 6 in in from the left lip, the main faucet on
+  // the centre line, the soap dispenser 6 in and the air-gap button 2 in in from the right lip
+  const TX0 = 22.63 + ISLAND_DX, TX1 = 27.98 + ISLAND_DX, TZ0 = -34.69, TZ1 = -23.70, TY0 = TOP, TY1 = 3.05;
+  const zc = ZN - (sinkSpan[0] + sinkSpan[1]) / 2, SW = 31.5 / 12, SD = 16 / 12, sx = TX1 - 3.5 / 12 - SD / 2;
+  {
+    const bt = 0.02, sh = new THREE.Shape();
+    sh.moveTo(TX0 + bt, -TZ1 - bt); sh.lineTo(TX1 - bt, -TZ1 - bt); sh.lineTo(TX1 - bt, -TZ0 + bt); sh.lineTo(TX0 + bt, -TZ0 + bt); sh.closePath();
+    const hole = new THREE.Path(), rr = roundRect(SD + 2 * bt, SW + 2 * bt, 0.09 + bt);
+    rr.forEach(([u, v], i) => (i ? hole.lineTo(sx + u, -zc + v) : hole.moveTo(sx + u, -zc + v)));
+    hole.closePath(); sh.holes.push(hole);
+    const e = new THREE.ExtrudeGeometry(sh, { depth: TY1 - TY0 - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: 3, curveSegments: 4 });
+    e.rotateX(-Math.PI / 2); e.translate(0, TY0 + bt, 0); parts.stone.push(e);
+    const { bowl, drain } = basin(SD, SW, 9.5 / 12); bowl.translate(sx, TY0, zc); parts.sink.push(bowl);
+    for (const q of drain) { q.translate(sx, TY0, zc); parts.nickel.push(q); }
+    const hx = sx - SD / 2 - 0.2, place = (list, z) => { for (const q of list) { q.translate(hx, TY1, z); parts.nickel.push(q); } };
+    place(roFaucet(), zc + SW / 2 - 0.5); place(mainFaucet(), zc); place(soapDispenser(), zc - SW / 2 + 0.5); place(airGap(), zc - SW / 2 + 2 / 12);
+  }
+
   // ---- materials, UVs from world position (grain runs up the stiles and panels) -----------------------------------
   const oakM = new THREE.MeshStandardMaterial({ map: oakTex, color: '#d6c2a8', roughness: 0.62, metalness: 0, envMapIntensity: 0.6, ...cp });
   const oakDarkM = new THREE.MeshStandardMaterial({ map: oakTex, color: '#b8a189', roughness: 0.55, metalness: 0, envMapIntensity: 0.6, ...cp });
   const reedM = new THREE.MeshStandardMaterial({ map: oakTex, color: '#cbb69c', roughness: 0.58, metalness: 0, envMapIntensity: 0.6, ...cp });
   const glazeM = new THREE.MeshStandardMaterial({ color: '#4a3a2b', roughness: 0.8, metalness: 0, ...cp });
-  const brassM = new THREE.MeshStandardMaterial({ color: '#a9864a', metalness: 0.85, roughness: 0.38, envMapIntensity: 1.3, ...cp });
+  const brassM = new THREE.MeshStandardMaterial({ color: '#a9864a', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4, ...cp });   // shares a draw with the sink fittings
   const add = (list, m, uv = true) => {
     if (!list.length) return;
     const geo = mergeGeometries(list.map(q => { q.deleteAttribute('uv'); if (q.index) q = q.toNonIndexed(); if (!q.attributes.normal) q.computeVertexNormals(); return q; }));
-    if (uv) triplanar(geo, 3.2);
+    if (uv) triplanar(geo, 3.2); else geo.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));   // blank uv: shares a draw with the other fittings
     const mesh = new THREE.Mesh(geo, m); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
   };
-  add(parts.oak, oakM); add(parts.oakDark, oakDarkM); add(parts.reed, reedM); add(parts.glaze, glazeM); add(parts.brass, brassM);
+  add(parts.oak, oakM); add(parts.oakDark, oakDarkM); add(parts.reed, reedM); add(parts.glaze, glazeM); add(parts.brass, brassM, false);
+  if (stoneMap) {                                                    // the quartzite slab image, 2 m to a repeat as on the model
+    const st = new THREE.MeshStandardMaterial({ map: stoneMap, roughness: 0.22, metalness: 0, envMapIntensity: 0.7, ...cp });
+    const geo = mergeGeometries(parts.stone.map(q => { q.deleteAttribute('uv'); return q.index ? q.toNonIndexed() : q; })); triplanar(geo, 2 / 0.3048);
+    const m = new THREE.Mesh(geo, st); m.castShadow = m.receiveShadow = true; g.add(m);
+  }
+  add(parts.sink, new THREE.MeshStandardMaterial({ color: '#f2f0eb', roughness: 0.4, metalness: 0, side: THREE.DoubleSide, ...cp }), false);
+  add(parts.nickel, new THREE.MeshStandardMaterial({ color: '#d8d3c8', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4, ...cp }), false);
   return g;
 }
 

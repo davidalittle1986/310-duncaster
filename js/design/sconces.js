@@ -12,7 +12,7 @@ const FIXTURES = [
   // [kind, x, y, z, facing]: (x, y, z) is the wall point behind the backplate; facing is the way it looks into the room
   ['cone', 6.15, 5.67, -18.52, '-z'], ['cone', 13.15, 5.67, -18.52, '-z'],
   ['niche', 1.32, 8.55, -36.32, '+x'], ['niche', 1.32, 8.55, -22.16, '+x'],
-  ['picture', 46.86, 8.5, -15.6, '-x'], ['picture', 46.86, 8.5, -12.55, '-x'],   // two shelf bays; the third opening is the window
+  ['picture', 46.86, 8.5, -18.6, '-x'], ['picture', 46.86, 8.5, -15.6, '-x'], ['picture', 46.86, 8.5, -12.55, '-x'],   // all three shelf bays
   ['woven', 49.4, 3.95, -60.64, '-z'], ['woven', 52.0, 3.95, -60.64, '-z'],
   ['reeded', 6.35, 5.4, -17.88, '+z'], ['reeded', 9.15, 5.4, -17.88, '+z'],
   ['lantern', 17.25, 6.6, -5.68, '+z'], ['lantern', 22.62, 6.6, -5.68, '+z'],
@@ -22,7 +22,7 @@ const YAW = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
 
 export function buildSconces(clip) {
   const cp = { clippingPlanes: [clip] };
-  const brass = new THREE.MeshStandardMaterial({ name: 'SconceBrass', color: '#b8904a', metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4, ...cp });
+  const brass = new THREE.MeshStandardMaterial({ color: '#b8904a', metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4, ...cp });
   const iron = new THREE.MeshStandardMaterial({ name: 'LanternIron', color: '#1c1b19', metalness: 0.4, roughness: 0.55, ...cp });
   const glow = (c, i) => new THREE.MeshStandardMaterial({ color: c, emissive: '#ffd9a0', emissiveIntensity: i, roughness: 0.9,
     side: THREE.DoubleSide, ...cp });

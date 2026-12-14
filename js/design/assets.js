@@ -20,7 +20,7 @@ export const V = {
 "data/design/floors/tile_light.jpg": "c9c6c19d68",
 "data/design/floors/walnut.jpg": "09710dfd9e",
 "data/design/frame_art.jpg": "b1b119d346",
-"data/design/ground.json": "7c67fe0ce0",
+"data/design/ground.json": "fc6c276f1e",
 "data/design/pippa_fabric.jpg": "c7edd0865a",
 "data/design/pippa_fabric_n.jpg": "3e13948e2e",
 "data/design/products/camden.jpg": "457c3f6d0a",
