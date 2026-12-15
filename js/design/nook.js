@@ -198,8 +198,6 @@ export function buildNookDecor(clip) {
     for (let i = 0; i < 24; i++) { const [x, y, z] = at((i / 23 - 0.5) * wid, len);
       const f = col(new THREE.BoxGeometry(0.012, 0.09, 0.012), '#d8ccb4'); f.translate(x, y - 0.045, z); flat.push(f); }
   };
-  throwAt(43.6, -6.87, [1, 0], [0, -1], 1.35, 1.25);              // south seat: folds toward the room (-z)
-  throwAt(47.62, -9.35, [0, 1], [-1, 0], 1.3, 1.1);               // east seat: toward the room (-x)
 
   // ─── materials and meshes ───
   const g = new THREE.Group(); g.name = 'NookDecor';

@@ -145,7 +145,7 @@ export function createView3d(host, plan) {
     // near clip: far enough out in the overview that the oak (1/8" above the slab) never flickers through it
     camera.near = m === 'over' ? 1.0 : 0.15; camera.updateProjectionMatrix();
     clip.constant = m === 'over' ? CUT : 1000; ceilings.visible = m === 'eye' && !detailed; detailed?.showRoof(m === 'eye');
-    controls.maxPolarAngle = Math.PI * (m === 'over' ? 0.47 : 0.62); controls.minDistance = m === 'over' ? 4 : 0.5;
+    controls.maxPolarAngle = Math.PI * (m === 'over' ? 0.47 : 0.62); controls.minDistance = 0.05;
     controls.maxDistance = 220;
   }
   function flyTo(pos, tgt, animate = true) {
@@ -243,6 +243,10 @@ export function createView3d(host, plan) {
     requestAnimationFrame(tick);
     if (anim) anim(now);
     controls.update();
+    // owner, 15 Dec 2026: zooming never stalls against the orbit centre; once the camera is close to it the centre
+    // is carried on ahead, so a zoom keeps moving the camera forward, through walls if need be
+    if (!anim) { const D0 = mode === 'over' ? 5 : 2.5, v = controls.target.clone().sub(camera.position), d = v.length();
+      if (d < D0 && d > 1e-6) { controls.target.addScaledVector(v, (D0 - d) / d); dirty = true; } }
     if (dirty || anim) { renderer.render(scene, camera); labels.render(scene, camera); dirty = false; }
   }
 

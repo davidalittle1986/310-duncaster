@@ -35,7 +35,7 @@ export function buildStair(clip, { floorMap, white }) {
   const oak = new THREE.MeshStandardMaterial({ map: oakTex, color: '#e9cfae', roughness: 0.55, ...cp });
   const iron = new THREE.MeshStandardMaterial({ color: '#1a1918', roughness: 0.42, metalness: 0.65, envMapIntensity: 0.8, ...cp });
   const tt = floorMap('oak_natural').clone(); tt.needsUpdate = true; tt.repeat.setScalar(2 / 5.2);
-  const tread = new THREE.MeshBasicMaterial({ map: tt, color: '#dcd4c8', ...cp });
+  const tread = new THREE.MeshBasicMaterial({ map: tt, color: '#c4ae95', ...cp });   // toned to the model's baked treads
   const paint = new THREE.MeshBasicMaterial({ color: white, ...cp }); paint.color.multiplyScalar(0.93);
   const parts = new Map(), add = (g, m) => { for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));

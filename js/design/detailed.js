@@ -445,6 +445,46 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         bx(x0, x1, y0, y1, 0.055, sh);                     // PM5 moulding inset
       g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
     }
+    // owner, 15 Dec 2026 - the nook's own walls panelled per the Dining Paneling Concept (Final Interior Elevations
+    // p.4-5), paint grade in the walls' Northern Cliffs: a 1" cap at 3'-0" over the seat with PM5 moulded panels below it,
+    // their edges aligned with the windows; 3-1/2" casings with a 1-1/2" back band round both windows; a frieze band at
+    // the window heads, and moulded panels above it to the ceiling. South wall face z -6.30 (x 40.86-48.24, window
+    // opening x 45.35-48.24 from 3.2 ft), east wall face x 48.24 (z -10.95 to -6.30, opening z -9.16 to -6.12 from 2.0 ft) -
+    // the two windows meet at the corner post; seat top 1.51, window heads 8.8, ceiling 11.0
+    {
+      const g = new THREE.Group(), tone = k => { const m = new THREE.MeshBasicMaterial({ name: 'NookPanel', clippingPlanes: [clip] });
+        paintTone(m.color, PAINT.northern_cliffs.color); m.color.multiplyScalar(k); return m; };
+      const field = tone(0.95), trim = tone(1.04), mould = tone(0.8), shade = tone(0.7);
+      const ZS = -6.30, XE = 48.24;
+      // a box standing proud of a wall: S on the south wall (a along x), E on the east wall (a along z)
+      const bS = (a0, a1, y0, y1, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(a1 - a0, y1 - y0, d), m); o.position.set((a0 + a1) / 2, (y0 + y1) / 2, ZS - d / 2); g.add(o); };
+      const bE = (a0, a1, y0, y1, d, m) => { const o = new THREE.Mesh(new THREE.BoxGeometry(d, y1 - y0, a1 - a0), m); o.position.set(XE - d / 2, (y0 + y1) / 2, (a0 + a1) / 2); g.add(o); };
+      const panel = (b, a0, a1, y0, y1) => { const w = 0.045;           // PM5: a moulded frame with a shadow line inside
+        for (const [p0, p1, q0, q1] of [[a0, a1, y1 - w, y1], [a0, a1, y0, y0 + w], [a0, a0 + w, y0, y1], [a1 - w, a1, y0, y1]]) b(p0, p1, q0, q1, 0.05, mould);
+        for (const [p0, p1, q0, q1] of [[a0 + w, a1 - w, y1 - w - 0.014, y1 - w], [a0 + w, a0 + w + 0.014, y0 + w, y1 - w]]) b(p0, p1, q0, q1, 0.03, shade); };
+      const cw = 0.29, bb = 0.125, SEAT = 1.51, CAP = 2.96, HEAD = 8.8, CEIL = 11.0, fr0 = HEAD + cw + bb;
+      // casing on the jamb side and across the head, its back band outside it (the corner side is the post)
+      const casing = (b, a0, a1, y0, sgn) => { const j = sgn < 0 ? a0 : a1, o0 = j + sgn * cw, o1 = o0 + sgn * bb;
+        b(Math.min(j, o0), Math.max(j, o0), y0, HEAD + cw, 0.06, trim); b(Math.min(o0, o1), Math.max(o0, o1), y0, fr0, 0.11, trim);
+        const h0 = sgn < 0 ? o1 : a0, h1 = sgn < 0 ? a1 : o1; b(h0, h1, HEAD, HEAD + cw, 0.06, trim); b(h0, h1, HEAD + cw, fr0, 0.11, trim); };
+      const sOut = 45.35 - cw - bb, eOut = -9.16 - cw - bb;
+      // ── south wall ──
+      bS(40.86, sOut, CAP, CAP + 0.12, 0.085, trim);                       // cap, to the window's casing
+      bS(45.35 - cw - bb, 48.24, 3.2 - 0.09, 3.2, 0.16, trim);             // the window's stool
+      bS(45.35, 48.24, CAP, 3.11, 0.05, field);                            // apron under it
+      for (const [a0, a1] of [[41.15, 42.75], [43.04, sOut - 0.29], [45.43, 48.16]]) panel(bS, a0, a1, SEAT + 0.24, CAP - 0.2);
+      casing(bS, 45.35, 48.24, 3.2, -1);
+      bS(40.86, sOut, fr0 - 0.12, fr0, 0.11, trim);                        // the frieze band: the head's back band carried on
+      for (const [a0, a1] of [[41.15, sOut - 0.29], [45.35, 48.24]]) panel(bS, a0, a1, fr0 + 0.28, CEIL - 0.42);
+      // ── east wall ──
+      bE(-10.95, eOut, CAP, CAP + 0.12, 0.085, trim);
+      panel(bE, -10.66, eOut - 0.29, SEAT + 0.24, CAP - 0.2);
+      casing(bE, -9.16, -6.30, SEAT, -1);
+      bE(-10.95, eOut, fr0 - 0.12, fr0, 0.11, trim);
+      for (const [a0, a1] of [[-10.66, eOut - 0.29], [-9.16, -6.30]]) panel(bE, a0, a1, fr0 + 0.28, CEIL - 0.42);
+      bS(40.86, 48.24, CEIL - 0.3, CEIL, 0.1, trim); bE(-10.95, -6.30, CEIL - 0.3, CEIL, 0.1, trim);   // a plain crown band
+      g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
+    }
   }
   // veranda fireplace as built (owner's photo, 12 Dec 2026): a ceiling-high column of cream Austin-chop limestone with
   // a raised hearth and projecting stone ledge, a herringbone firebrick firebox, and a recessed TV niche above
@@ -524,6 +564,124 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const pr = pleachedRow(fb.min.x + 0.6, fb.max.x - 0.6, fb.min.z + 1.5, clip);
     pr.scale.setScalar(FT); pr.userData.veranda = true; root.add(pr);
   }
+  // owner, 15 Dec 2026: the lawn is one continuous sheet of grass from fence to fence (no striped lattice over white),
+  // and the back bed runs fence to fence. The model's turf strips go; one grass sheet covers the yard's deck level,
+  // the pool cut out of it; the bed's mulch is carried on to the left fence over the old lawn corner and tree pit.
+  {
+    const turf = root.getObjectByName('Yard_Turf'); const meshesOf = o => { const a = []; o?.traverse(m => m.isMesh && a.push(m)); return a; };
+    for (const m of meshesOf(turf)) m.visible = false;
+    const deck = meshesOf(root.getObjectByName('Pool_Hardscape')).find(m => /^YardDeckWhite/.test(m.material?.name || ''));
+    const tris = [], v = new THREE.Vector3();
+    if (deck) { root.updateMatrixWorld(true); const g = deck.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
+      for (let t = 0; t < idx.length; t += 3) { const ps = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(deck.matrixWorld).clone());
+        if (ps.every(p => Math.abs(p.y - 0.10) < 0.02)) tris.push(ps.map(p => [p.x, p.z])); } }
+    // the strip west of the deck, between the veranda and the bed, to the left fence
+    // the yard less the pool's shell (x 5-26.2, z -77 to -60.8); the coping and the fountain wall stand above it
+    tris.length = 0;
+    for (const [x0, z0, x1, z1] of [[-1.2, -81.3, 30.6, -77.0], [-1.2, -60.8, 30.6, -56.56], [-1.2, -77.0, 5.0, -60.8], [26.2, -77.0, 30.6, -60.8]]) tris.push([[x0, z0], [x1, z1], [x1, z0]], [[x0, z0], [x0, z1], [x1, z1]]);
+    const pos = [], uv = [], nor = [];
+    for (const tr of tris) { const a = tr[0], b = tr[1], c = tr[2], cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      for (const p of cr < 0 ? [a, b, c] : [a, c, b]) { pos.push(p[0], 0.112, p[1]); uv.push(p[0] / 6, p[1] / 6); nor.push(0, 1, 0); } }
+    if (pos.length) {
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      gg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      const lawn = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ map: lawnTex(), roughness: 0.95, clippingPlanes: [clip] }));
+      lawn.receiveShadow = true; const lg = new THREE.Group(); lg.add(lawn); lg.scale.setScalar(FT); lg.userData.veranda = true; root.add(lg);
+    }
+    // the bed: fresh mulch over its whole run, fence to fence
+    { const pg = new THREE.PlaneGeometry(30.95 + 1.3, 85.75 - 81.25); pg.rotateX(-Math.PI / 2); pg.translate((30.95 - 1.3) / 2, 0.15, -(85.75 + 81.25) / 2);
+      const U = pg.attributes.uv, P = pg.attributes.position; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / 4, P.getZ(i) / 4);
+      const bm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: mulchTex(), roughness: 1, clippingPlanes: [clip] })); bm.receiveShadow = true;
+      const bg = new THREE.Group(); bg.add(bm); bg.scale.setScalar(FT); bg.userData.veranda = true; root.add(bg); }
+  }  // owner, 15 Dec 2026: the kitchen's apron sink is a white fireclay basin - the model's stone box there (x 26.32-28.61,
+  // floor at y 2.33) is lined in glossy white with rounded inside corners and a drain, and the apron faced in white
+  { const sw = root.getObjectByName('Kitchen_SinkWall'), hit = []; root.updateMatrixWorld(true);   // the model's dark sheet over the bowl goes
+    sw?.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^fin_shadow/.test(o.material.name)) hit.push(o); });
+    const v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (const o of hit) { const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];
+      for (let t = 0; t < idx.length; t += 3) { const q = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld).clone());
+        const lo = k => Math.min(...q.map(p => p[k])), hi = k => Math.max(...q.map(p => p[k]));   // any sheet across the bowl
+        if (!(hi('x') > 26.4 && lo('x') < 28.5 && hi('z') > -42.1 && lo('z') < -40.85 && lo('y') > 2.15 && hi('y') < 3.0)) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
+      if (keep.length * 3 < idx.length * 3) { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(gm.attributes)) ng.setAttribute(n, at); ng.setIndex(keep); o.geometry = ng; } } }
+  { const x0 = 26.335, x1 = 28.595, z0 = -42.195, z1 = -40.765, yf = 2.40, yt = 3.04, r = 0.18;
+    const white = new THREE.MeshStandardMaterial({ color: '#f3f1ec', roughness: 0.12, envMapIntensity: 0.9, side: THREE.DoubleSide, clippingPlanes: [clip] });
+    const sg = new THREE.Group(), W = x1 - x0, D = z1 - z0;
+    const sh = new THREE.Shape(); { const hw = W / 2, hd = D / 2;
+      sh.moveTo(-hw + r, -hd); sh.lineTo(hw - r, -hd); sh.quadraticCurveTo(hw, -hd, hw, -hd + r); sh.lineTo(hw, hd - r); sh.quadraticCurveTo(hw, hd, hw - r, hd);
+      sh.lineTo(-hw + r, hd); sh.quadraticCurveTo(-hw, hd, -hw, hd - r); sh.lineTo(-hw, -hd + r); sh.quadraticCurveTo(-hw, -hd, -hw + r, -hd); }
+    const pts = sh.getPoints(8);
+    // walls: the outline swept up, facing inward; floor: the outline filled, a hair above the stone
+    const pos = []; for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1];
+      const A = [a.x, yf, a.y], B = [b.x, yf, b.y], C = [b.x, yt, b.y], E = [a.x, yt, a.y]; pos.push(...A, ...C, ...B, ...A, ...E, ...C); }
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); wg.computeVertexNormals();
+    wg.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    const fg = new THREE.ShapeGeometry(sh, 8); fg.rotateX(-Math.PI / 2); fg.translate((x0 + x1) / 2, yf, (z0 + z1) / 2);
+    { const m = new THREE.Mesh(wg, white); m.receiveShadow = true; sg.add(m); }
+    // the bowl's floor sits in the counter's shadow, which reads brown on the lit material: drawn unlit, a shade under the walls
+    sg.add(new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ name: 'SinkFloor', color: '#dedbd4', side: THREE.DoubleSide, clippingPlanes: [clip] })));
+    const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.01, 32), new THREE.MeshStandardMaterial({ color: '#b58c4c', metalness: 0.85, roughness: 0.32, clippingPlanes: [clip] }));
+    dr.position.set((x0 + x1) / 2, yf + 0.006, (z0 + z1) / 2 + 0.1); sg.add(dr);
+    const ap = new THREE.Mesh(new THREE.BoxGeometry(28.71 - 26.22, 2.915 - 2.23, 0.02), white); ap.position.set((26.22 + 28.71) / 2, (2.23 + 2.915) / 2, -40.64); sg.add(ap);
+    sg.scale.setScalar(FT); sg.userData.veranda = true; root.add(sg); }
+  // owner, 15 Dec 2026: Emtek 1583 US7 (French antique brass) multi-point sets on the living room's middle pair of
+  // doors - a tall plate with shaped ends on each meeting stile, a scrolled lever turning away from the meeting line,
+  // a thumbturn below it inside and a cylinder outside
+  { const hg = new THREE.Group(), br = new THREE.MeshStandardMaterial({ color: '#b48c4e', metalness: 0.85, roughness: 0.34, envMapIntensity: 1.4, clippingPlanes: [clip] });
+    const dk = new THREE.MeshStandardMaterial({ color: '#2a2218', metalness: 0.4, roughness: 0.6, clippingPlanes: [clip] });
+    for (const [xc, dir] of [[11.835, -1], [12.083, 1]]) for (const [zf, out] of [[-40.123, 1], [-40.304, -1]]) {
+      const yc = 3.35, pw = 1.8 / 12, ph = 11.75 / 12, t = 0.22 / 12, add = (gm, m = br) => { const o = new THREE.Mesh(gm, m); o.castShadow = true; hg.add(o); return o; };
+      // the plate: straight sides, each end stepped in and drawn to a soft point
+      const sh = new THREE.Shape(), hw = pw / 2, hh = ph / 2, e = 1.1 / 12;
+      sh.moveTo(-hw, -hh + e); sh.quadraticCurveTo(-hw, -hh + e * 0.35, -hw * 0.45, -hh + e * 0.25); sh.quadraticCurveTo(0, -hh - 0.01, hw * 0.45, -hh + e * 0.25);
+      sh.quadraticCurveTo(hw, -hh + e * 0.35, hw, -hh + e); sh.lineTo(hw, hh - e); sh.quadraticCurveTo(hw, hh - e * 0.35, hw * 0.45, hh - e * 0.25);
+      sh.quadraticCurveTo(0, hh + 0.01, -hw * 0.45, hh - e * 0.25); sh.quadraticCurveTo(-hw, hh - e * 0.35, -hw, hh - e); sh.closePath();
+      const pl = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: true, bevelThickness: 0.06 / 12, bevelSize: 0.06 / 12, bevelSegments: 2, curveSegments: 8 });
+      if (out < 0) pl.rotateY(Math.PI); pl.translate(xc, yc - 1.6 / 12, zf); add(pl);
+      const zt = zf + out * (t + 0.06 / 12);                       // the plate's face
+      // two small screws
+      for (const yy of [yc - 1.6 / 12 + hh - 0.9 / 12, yc - 1.6 / 12 - hh + 0.9 / 12]) { const sc = new THREE.SphereGeometry(0.1 / 12, 10, 6); sc.scale(1, 1, 0.4); sc.translate(xc, yy, zt); add(sc); }
+      // lever: a round boss, a neck out from the plate, then the arm reaching away from the meeting line and rolling into a scroll
+      const boss = new THREE.CylinderGeometry(0.42 / 12, 0.5 / 12, 0.35 / 12, 20); boss.rotateX(Math.PI / 2); boss.translate(xc, yc, zt + out * 0.17 / 12); add(boss);
+      const zl = zt + out * 1.15 / 12, L = 4.6 / 12;
+      const neck = new THREE.CylinderGeometry(0.22 / 12, 0.3 / 12, 1.0 / 12, 14); neck.rotateX(Math.PI / 2); neck.translate(xc, yc, zt + out * 0.65 / 12); add(neck);
+      const V = (a, b, c) => new THREE.Vector3(xc + dir * a, yc + b, zl + out * c);
+      const arm = new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.8 / 12, 0.02 / 12, 0.05 / 12), V(2.2 / 12, -0.12 / 12, 0.12 / 12), V(3.6 / 12, -0.1 / 12, 0.1 / 12), V(L, 0.15 / 12, 0)]);
+      const ag = new THREE.TubeGeometry(arm, 24, 0.2 / 12, 10, false); { const P = ag.attributes.position;   // taper toward the end, flattened
+        for (let i = 0; i < P.count; i++) { const u = Math.min(1, Math.max(0, dir * (P.getX(i) - xc) / L)); const f = 1.05 - 0.3 * u;
+          const cy = yc + (u < 0.5 ? -0.12 / 12 * u * 2 : -0.12 / 12 + 0.27 / 12 * (u - 0.5) * 2); P.setY(i, cy + (P.getY(i) - cy) * f * 1.15); P.setZ(i, zl + out * 0.08 / 12 + (P.getZ(i) - zl - out * 0.08 / 12) * f * 0.75); } ag.computeVertexNormals(); }
+      add(ag);
+      const curl = new THREE.TorusGeometry(0.42 / 12, 0.17 / 12, 8, 20, Math.PI * 1.6); curl.rotateZ(-Math.PI * 0.35); if (dir < 0) { curl.scale(-1, 1, 1); const ix = curl.index.array; for (let i = 0; i < ix.length; i += 3) { const k = ix[i]; ix[i] = ix[i + 1]; ix[i + 1] = k; } curl.computeVertexNormals(); }
+      curl.translate(xc + dir * (L - 0.05 / 12), yc + 0.5 / 12, zl); add(curl);
+      // below: a thumbturn inside, a key cylinder outside
+      const yt2 = yc - 3.2 / 12;
+      if (out > 0) { const r0 = new THREE.CylinderGeometry(0.35 / 12, 0.4 / 12, 0.25 / 12, 16); r0.rotateX(Math.PI / 2); r0.translate(xc, yt2, zt + 0.12 / 12); add(r0);
+        const tt = new THREE.SphereGeometry(0.5 / 12, 16, 10); tt.scale(0.38, 1, 0.55); tt.translate(xc, yt2 - 0.1 / 12, zt + 0.55 / 12); add(tt); }
+      else { const r0 = new THREE.CylinderGeometry(0.42 / 12, 0.45 / 12, 0.3 / 12, 18); r0.rotateX(Math.PI / 2); r0.translate(xc, yt2, zt - 0.15 / 12); add(r0);
+        const kh = new THREE.BoxGeometry(0.06 / 12, 0.4 / 12, 0.02 / 12); kh.translate(xc, yt2, zt - 0.31 / 12); add(kh, dk); }
+    }
+    hg.scale.setScalar(FT); hg.userData.veranda = true; root.add(hg); }
+  // owner, 15 Dec 2026: the closet door under the stair (off the mudroom) is painted white, with a brass knob each side
+  { const d = root.getObjectByName('Closet_Door');
+    if (d) { root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(d);
+      d.traverse(m => { if (m.isMesh) { const o = m.material; m.material = neutralLight(new THREE.MeshBasicMaterial({ name: 'ClosetDoorPaint',
+        color: PAINT.alabaster.color, lightMap: o.lightMap || null, lightMapIntensity: o.lightMapIntensity ?? 1, clippingPlanes: [clip] })); } });
+      const brass = new THREE.MeshStandardMaterial({ color: '#c9a25a', metalness: 0.85, roughness: 0.25, envMapIntensity: 1.6, clippingPlanes: [clip] });
+      const kg = new THREE.Group(), zk = b.min.z + 0.21, yk = 3.0;
+      for (const sd of [1, -1]) { const xf = sd > 0 ? b.max.x : b.min.x;
+        const rose = new THREE.CylinderGeometry(0.1, 0.1, 0.03, 24); rose.rotateZ(Math.PI / 2); rose.translate(xf + sd * 0.015, yk, zk);
+        const neck = new THREE.CylinderGeometry(0.035, 0.045, 0.16, 16); neck.rotateZ(Math.PI / 2); neck.translate(xf + sd * 0.1, yk, zk);
+        const knob = new THREE.SphereGeometry(0.105, 24, 16); knob.scale(0.75, 1, 1); knob.translate(xf + sd * 0.22, yk, zk);
+        for (const gm of [rose, neck, knob]) { const m = new THREE.Mesh(gm, brass); m.castShadow = true; kg.add(m); } }
+      kg.scale.setScalar(FT); kg.userData.veranda = true; root.add(kg); } }
+  // owner, 15 Dec 2026: the living room's Frame TV in a dark walnut frame, deep enough that the screen sits set back in it
+  { const tv = root.getObjectByName('FrameTV'), scr = root.getObjectByName('FrameTV_Screen');
+    if (tv && scr) { root.updateMatrixWorld(true); const sb = new THREE.Box3().setFromObject(scr), walM = tvFrameMat(clip);
+      tv.traverse(m => { if (m.isMesh) m.material = walM; });
+      const fg = new THREE.Group(), w = sb.max.z - sb.min.z, h = sb.max.y - sb.min.y;
+      for (const f of tvFrame(sb.max.x - 0.12, sb.max.x + 1.4 / 12, (sb.min.y + sb.max.y) / 2, (sb.min.z + sb.max.z) / 2, w, h, 2.2 / 12)) {
+        const m = new THREE.Mesh(f, walM); m.castShadow = true; fg.add(m); }
+      fg.scale.setScalar(FT); fg.userData.veranda = true; root.add(fg); } }
+
   // the guest quarters' wardrobe shares the game room's painted-cabinet material: split it off in Boothbay Gray
   const qr = plan?.rooms.find(r => r.id === 'quarters');
   if (qr) {
@@ -1246,11 +1404,12 @@ function pleachedRow(xa, xb, z, clip) {
     core.computeVertexNormals(); cores.push(core);
     // leaf sprays scattered over the head's surface, tilted outwards
     for (let k = 0; k < 240; k++) {
-      const u = r() * 2 - 1, v = r() * 2 - 1, w = r() < 0.5 ? -1 : 1, face = Math.floor(r() * 3);
-      let X, Y, Z; if (face === 0) { X = u * W / 2; Y = v * H / 2; Z = w * D / 2; } else if (face === 1) { X = w * W / 2; Y = v * H / 2; Z = u * D / 2; } else { X = u * W / 2; Y = (w > 0 ? 1 : -0.85) * H / 2; Z = v * D / 2; }
+      // owner, 15 Dec 2026: no sprays hanging off the heads' ends - front, back and top faces only, kept in from the ends
+      const u = (r() * 2 - 1) * 0.86, v = r() * 2 - 1, w = r() < 0.5 ? -1 : 1, face = r() < 0.75 ? 0 : 2;
+      let X, Y, Z; if (face === 0) { X = u * W / 2; Y = v * H / 2 * 0.9; Z = w * D / 2; } else { X = u * W / 2; Y = (w > 0 ? 1 : -0.85) * H / 2; Z = v * D / 2 * 0.85; }
       const sz = 0.5 + r() * 0.45, q = new THREE.PlaneGeometry(sz, sz);
       q.rotateZ(r() * Math.PI * 2); q.rotateX((r() - 0.5) * 1.4); q.rotateY(Math.atan2(X, Z) + (r() - 0.5) * 0.9);
-      q.translate(cx + X * (1.02 + r() * 0.08), cy + Y * (1.0 + r() * 0.06), z + Z * (1.05 + r() * 0.1)); sprays.push(q);
+      q.translate(cx + X, cy + Y * (1.0 + r() * 0.04), z + Z * (1.03 + r() * 0.06)); sprays.push(q);
     }
     // trunk with a slight lean, a flare at the base and three limbs forking into the head
     const tx = cx + (r() - 0.5) * 0.25, top = y0 + 1.4;
@@ -1269,6 +1428,32 @@ function pleachedRow(xa, xb, z, clip) {
   const sm = new THREE.Mesh(mergeGeometries(nonIdx(sprays)), sprayM); sm.castShadow = true; g.add(sm);
   const bm = new THREE.Mesh(mergeGeometries(nonIdx(bark)), barkM); bm.castShadow = true; g.add(bm);
   return g;
+}
+
+// shredded hardwood mulch, warm brown (4 ft tile)
+function mulchTex() {
+  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(7007);
+  c.fillStyle = '#6b5440'; c.fillRect(0, 0, S, S);
+  const cols = ['#4a3a2c', '#5b4633', '#7a6047', '#8a6f52', '#3d3024', '#9a7d5e', '#664f3a'];
+  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S, L = 4 + r() * 10, a = r() * Math.PI;
+    c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.lineWidth = 1.5 + r() * 2.5; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// a continuous lawn: fine blades in mixed greens, no stripes (6 ft tile)
+function lawnTex() {
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(5150);
+  c.fillStyle = '#5f8a45'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 260; i++) { const x = r() * S, y = r() * S, R = 30 + r() * 90, g = c.createRadialGradient(x, y, 0, x, y, R);
+    const t = r() < 0.5 ? '78,118,56' : '112,150,74'; g.addColorStop(0, `rgba(${t},0.18)`); g.addColorStop(1, `rgba(${t},0)`);
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { c.save(); c.translate(dx, dy); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); c.restore(); } }
+  const cols = ['#4c7537', '#567f3d', '#6a9548', '#79a453', '#3f6630', '#86ad5c', '#5e8a42'];
+  for (let i = 0; i < 60000; i++) { const x = r() * S, y = r() * S, L = 3 + r() * 6, a = -Math.PI / 2 + (r() - 0.5) * 1.2;
+    c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.globalAlpha = 0.55 + r() * 0.45; c.lineWidth = 0.8 + r() * 0.9;
+    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+  c.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 // a spray of small leaves on a transparent ground, for the tree heads' outline
@@ -1390,6 +1575,20 @@ function worldBox(x0, x1, y0, y1, z0, z1, scale) {
   return g;
 }
 
+// a dark walnut picture-frame moulding for a TV facing +x: four mitred-looking rails, face from x0 to x1
+function tvFrameMat(clip) { return new THREE.MeshStandardMaterial({ color: '#3a2a1f', roughness: 0.45, clippingPlanes: [clip] }); }
+function tvFrame(x0, x1, yc, zc, w, h, fr) {
+  const out = [], bx = (a, b, c, d, e, f) => { const g = new THREE.BoxGeometry(b - a, d - c, f - e); g.translate((a + b) / 2, (c + d) / 2, (e + f) / 2); out.push(g); };
+  const z0 = zc - w / 2, z1 = zc + w / 2, y0 = yc - h / 2, y1 = yc + h / 2, lip = 0.25 / 12;
+  bx(x0 - 0.01, x1, y1 - lip, y1 + fr, z0 - fr, z1 + fr); bx(x0 - 0.01, x1, y0 - fr, y0 + lip, z0 - fr, z1 + fr);
+  bx(x0 - 0.01, x1, y0 + lip, y1 - lip, z0 - fr, z0 + lip); bx(x0 - 0.01, x1, y0 + lip, y1 - lip, z1 - lip, z1 + fr);
+  // a raised bead round the inner edge
+  const bead = (x1 - x0) * 0.35;
+  bx(x1, x1 + bead * 0.4, y1 - lip, y1 + fr * 0.35, z0 - lip, z1 + lip); bx(x1, x1 + bead * 0.4, y0 - fr * 0.35, y0 + lip, z0 - lip, z1 + lip);
+  bx(x1, x1 + bead * 0.4, y0 + lip, y1 - lip, z0 - fr * 0.35, z0 + lip); bx(x1, x1 + bead * 0.4, y0 + lip, y1 - lip, z1 - lip, z1 + fr * 0.35);
+  return out;
+}
+
 function verandaFireplace(bb, clip, art) {
   const g = new THREE.Group();
   const x0 = bb.min.x, x1 = bb.max.x, y0 = bb.min.y, y1 = bb.max.y, zA = bb.min.z, zB = bb.max.z, zc = (zA + zB) / 2;
@@ -1407,8 +1606,11 @@ function verandaFireplace(bb, clip, art) {
   box(x0, x1 + 0.2, hearth - 0.12, hearth + 0.04, zA - 0.04, zB + 0.04, ledgeM);  // projecting stone ledge
   box(x0, x1, hearth + 0.04, fbTop, zA, zA + pier); box(x0, x1, hearth + 0.04, fbTop, zB - pier, zB);   // firebox piers
   box(x0, x1 - fbD, hearth + 0.04, fbTop, zA + pier, zB - pier);                 // behind the firebox
-  // owner, 13 Dec 2026: no niche - the stone runs flat from the firebox to the ceiling and the TV sits flush in it
-  box(x0, x1, fbTop, y1, zA, zB);
+  // owner, 15 Dec 2026: the TV is set into the stone - a shallow niche just larger than its frame
+  const tvW = 44.6 / 12, tvH = 25.8 / 12, ty = (nB + nT) / 2, fr = 2.2 / 12, nd = 2.5 / 12, nz0 = zc - tvW / 2 - fr - 0.04, nz1 = zc + tvW / 2 + fr + 0.04;
+  const ny0 = ty - tvH / 2 - fr - 0.04, ny1 = ty + tvH / 2 + fr + 0.04;
+  box(x0, x1, fbTop, ny0, zA, zB); box(x0, x1, ny1, y1, zA, zB);
+  box(x0, x1, ny0, ny1, zA, nz0); box(x0, x1, ny0, ny1, nz1, zB); box(x0, x1 - nd, ny0, ny1, nz0, nz1);
   // firebox lining: herringbone back and sides, a smooth stone floor
   const fx = x1 - fbD + 0.01, h0 = hearth + 0.04, za = zA + pier + 0.01, zb = zB - pier - 0.01;
   box(fx, fx + 0.02, h0, fbTop, za, zb, brickM, 2);
@@ -1422,12 +1624,13 @@ function verandaFireplace(bb, clip, art) {
   sm.rotation.y = Math.PI / 2; sm.position.set(fx + 0.04, (h0 + fbTop) / 2, zc); g.add(sm);
   // owner, 13 Dec 2026: a Samsung Frame TV in the niche, like the living room's - oak frame, art mode. The niche is
   // ~4.0 x 2.3 ft, so the 50" model (44.6 x 25.8 in with its frame) is the size that fits
-  const tvW = 44.6 / 12, tvH = 25.8 / 12, tvD = 1 / 12, bez = 1.6 / 12, tx = x1 - tvD + 0.005, ty = (nB + nT) / 2;   // front flush with the stone
-  const oakM = new THREE.MeshStandardMaterial({ color: '#c9a678', roughness: 0.62, clippingPlanes: [clip] });
-  box(tx, tx + tvD, ty - tvH / 2, ty + tvH / 2, zc - tvW / 2, zc + tvW / 2, oakM, 1);
-  const scr = new THREE.Mesh(new THREE.PlaneGeometry(tvW - 2 * bez, tvH - 2 * bez),
-    new THREE.MeshBasicMaterial({ map: art, color: '#e9e6df', clippingPlanes: [clip] }));
-  scr.rotation.y = Math.PI / 2; scr.position.set(tx + tvD + 0.004, ty, zc); g.add(scr);
+  // in a dark walnut frame, its face an inch back from the stone
+  const xb = x1 - nd, tvD = 1 / 12, xs = xb + tvD;
+  const walM = tvFrameMat(clip);
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(tvW, tvH), new THREE.MeshBasicMaterial({ map: art, color: '#e9e6df', clippingPlanes: [clip] }));
+  scr.rotation.y = Math.PI / 2; scr.position.set(xs, ty, zc); g.add(scr);
+  box(xb, xs - 0.005, ty - tvH / 2, ty + tvH / 2, zc - tvW / 2, zc + tvW / 2, walM, 1);
+  for (const f of tvFrame(xs, x1 - 1 / 12, ty, zc, tvW, tvH, fr)) add(f, walM);
   for (const zz of [zA + pier, zB - pier]) {               // shade the firebox returns
     for (const [xa, ya, yb, d] of [[x1 - fbD, h0, fbTop, fbD]]) {
       const q = new THREE.Mesh(new THREE.PlaneGeometry(d, yb - ya), new THREE.MeshBasicMaterial({ color: '#3a3024', transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: [clip] }));
