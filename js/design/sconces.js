@@ -13,6 +13,8 @@ const FIXTURES = [
   ['cone', 6.15, 5.67, -18.52, '-z'], ['cone', 13.15, 5.67, -18.52, '-z'],
   ['niche', 1.32, 8.55, -36.32, '+x'], ['niche', 1.32, 8.55, -22.16, '+x'],
   ['picture', 46.86, 8.5, -18.6, '-x'], ['picture', 46.86, 8.5, -15.6, '-x'], ['picture', 46.86, 8.5, -12.55, '-x'],   // all three shelf bays
+  // owner, 14 Dec 2026 (nook rendering): shaded brass arm sconces over the window seat, one each side of the corner
+  ['arm', 48.38, 5.15, -10.05, '-x'], ['arm', 44.35, 5.15, -6.12, '-z'],
   ['woven', 49.4, 3.95, -60.64, '-z'], ['woven', 52.0, 3.95, -60.64, '-z'],
   ['reeded', 6.35, 5.4, -17.88, '+z'], ['reeded', 9.15, 5.4, -17.88, '+z'],
   ['lantern', 17.25, 6.6, -5.68, '+z'], ['lantern', 22.62, 6.6, -5.68, '+z'],
@@ -70,6 +72,14 @@ export function buildSconces(clip) {
       // the light lands on the back of the bay (1.4 ft behind the face frame), not in mid-air in front of the shelves;
       // the blob's upper half falls behind the upper cabinets, leaving a wash that fades downward from the lamp
       const w = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.4), wash); w.position.set(0, -0.15, -1.37); g.add(w);
+    },
+    arm(g) {                                                      // small round plate, a swan arm up and out, linen bell shade
+      g.add(cyl(0.12, 0.12, 0.035, brass, 0, 0, 0.018, 24).rotateX(Math.PI / 2));
+      g.add(rod([0, -0.04, 0.035], [0, -0.06, 0.22], 0.02, brass), rod([0, -0.06, 0.22], [0, 0.12, 0.36], 0.02, brass));
+      g.add(cyl(0.045, 0.035, 0.09, brass, 0, 0.17, 0.36, 16));
+      g.add(cyl(0.012, 0.012, 0.16, brass, 0, 0.29, 0.36, 8));
+      g.add(cyl(0.12, 0.19, 0.3, linen, 0, 0.36, 0.36, 28, true));
+      washAt(g, 0.3, 1.3);
     },
     woven(g) {                                                    // round plate, short arm, scalloped rattan shade
       g.add(cyl(0.14, 0.14, 0.04, brass, 0, 0, 0.02, 24).rotateX(Math.PI / 2));

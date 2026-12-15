@@ -15,15 +15,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roundRect, basin, mainFaucet, roFaucet, soapDispenser, airGap } from './sinks.js';
 
-// owner, 14 Dec 2026 (site photo): the island was set 52 in off the range wall's base cabinets (front at x 31.19),
-// 11.4 in further than the drawings - the whole island moves that much toward the seating side
-export const ISLAND_DX = (31.19 - 52 / 12) - 27.81;
-const OH = 16.5 / 12;                                   // the overhangs, seating side and south end
-const TX1 = 27.98 + ISLAND_DX, TZ0 = -34.69, TZ1 = -23.70;  // the stone: working edge, south and north ends (the model's)
-const X0 = 24.14 + ISLAND_DX, X1 = 27.81 + ISLAND_DX, ZS = TZ0 + OH, ZN = -23.87, TOP = 2.92;   // base footprint and the stone's underside
-const TX0 = X0 - OH;                                     // the stone's seating edge
-const WX0 = TX0 + (TZ1 - ZN), WL = 1.5;                  // the north wing: out to within the top's edge reveal, 18 in long
-export const ISLAND_ZS_PLAN = -ZS;
+// owner, 14 Dec 2026: 52 in clear between the island's stone and the range wall's base cabinets (front at x 31.187),
+// so the whole island moves toward the seating side - footprint and offset in island_dims.js (shared with the 2D plan)
+import { ISLAND_DX, OH, TX1, TZ0, TZ1, X0, X1, ZS, ZN, TOP, TX0, WX0, WL, ISLAND_ZS_PLAN } from './island_dims.js';
+export { ISLAND_DX, ISLAND_ZS_PLAN };
 const RANGE_Z = -28.90;   // the 60 in range's centre line (ground.json: plan y 26.40-31.40)
 const PL = 0.36, OPEN0 = 0.46, OPEN1 = 2.80, ST = 0.125, GAP = 0.012;  // plinth height, openings, stile width, reveal
 
@@ -239,7 +234,7 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
 }
 
 // UVs by dominant normal: faces along x take (z, y), along z take (x, y), the tops (x, z); scale in feet per repeat
-function triplanar(geo, s) {
+export function triplanar(geo, s) {
   const P = geo.attributes.position, N = geo.attributes.normal, uv = new Float32Array(P.count * 2);
   for (let i = 0; i < P.count; i++) {
     const nx = Math.abs(N.getX(i)), ny = Math.abs(N.getY(i)), nz = Math.abs(N.getZ(i)), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
