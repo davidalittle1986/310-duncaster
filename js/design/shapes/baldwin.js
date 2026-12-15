@@ -11,7 +11,7 @@ let leatherT = null;
 function leather() {
   if (leatherT) return leatherT;
   const map = canvasTex(512, (x, n) => {
-    x.fillStyle = '#c9ba9c'; x.fillRect(0, 0, n, n);
+    x.fillStyle = '#a99a7e'; x.fillRect(0, 0, n, n);
     for (let k = 0; k < 70; k++) {                      // pull-up: soft lighter and darker clouds
       const r = 30 + Math.random() * 110, cx = Math.random() * n, cy = Math.random() * n, lite = Math.random() < 0.6;
       const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
@@ -43,25 +43,26 @@ function baldwin() {
   const zF = D / 2, zB = -D / 2, zc = zB + R, zArm = zB + 20 * IN, seat = 19.5 * IN, yb = 1.1 * IN;
   const lea = leather(), add = (geo, m = lea) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
 
-  // the shell's centre line in plan, from the left arm's end round the back to the right arm's end: point, outward normal,
-  // height of the top. The top stays near full height across the back, then falls away down the arms
-  const rc = R - t / 2, Ls = zArm - zc, La = Math.PI * rc, Ltot = 2 * Ls + La, line = [];
-  const N = 120;
+  // the shell's centre line in plan, from the left side's front round the back to the right side's front: point, outward
+  // normal, height of the top. The sides run the full depth so the chair's flank is one piece; across the back the top
+  // stays near full height, falls away down the arms to 24" at their ends, then rolls down to the seat's level
+  const zEnd = zF - t / 2, rc = R - t / 2, Ls = zEnd - zc, La = Math.PI * rc, Ltot = 2 * Ls + La, line = [];
+  const N = 140, hs = seat + 0.4 * IN, armD = Ltot / 2 - (zEnd - zArm);
   for (let i = 0; i <= N; i++) {
     const s = Ltot * i / N; let x, z, nx, nz;
-    if (s < Ls) { x = -rc; z = zArm - s; nx = -1; nz = 0; }
+    if (s < Ls) { x = -rc; z = zEnd - s; nx = -1; nz = 0; }
     else if (s < Ls + La) { const a = Math.PI + (s - Ls) / rc; x = rc * Math.cos(a); z = zc + rc * Math.sin(a); nx = Math.cos(a); nz = Math.sin(a); }
     else { x = rc; z = zc + (s - Ls - La); nx = 1; nz = 0; }
-    const d = Math.abs(s - Ltot / 2) / (Ltot / 2);          // 0 at the back's centre, 1 at an arm's end
-    const h = 24 * IN + 8 * IN * Math.pow(Math.cos(Math.min(1, d) * Math.PI / 2), 1.5);
+    let h;
+    if (z > zArm) { const f = Math.min(1, (z - zArm) / (2.5 * IN)); h = hs + (24 * IN - hs) * Math.cos(f * Math.PI / 2); }
+    else { const d = Math.min(1, Math.abs(s - Ltot / 2) / armD); h = 24 * IN + 8 * IN * Math.pow(Math.cos(d * Math.PI / 2), 1.5); }
     line.push({ x, z, nx, nz, h, s });
   }
   // the cross-section: outside face from the base up, a full roll over the top, inside face down into the seat
   const prof = h => { const p = [[t / 2, yb], [t / 2, seat - 2 * IN]];
     for (let k = 0; k <= 12; k++) { const a = Math.PI * k / 12; p.push([Math.cos(a) * t / 2, h - t / 2 + Math.sin(a) * t / 2 * 1.05]); }
     p.push([-t / 2, seat - 3 * IN]); return p; };
-  // rounded arm ends: a few extra stations past each end, the section narrowing on a quarter circle
-  // rounded arm ends: a few stations past each end toward the front, the section narrowing on a quarter circle
+  // rounded front ends: a few stations past each end, the section narrowing on a quarter circle
   const capAt = (e, ks) => ks.map(k => { const a = Math.PI / 2 * k / 6; return { ...e, w: Math.cos(a), dz: Math.sin(a) * t / 2 }; });
   const stations = [...capAt(line[0], [6, 5, 4, 3, 2, 1]), ...line.map(l => ({ ...l, w: 1, dz: 0 })), ...capAt(line[N], [1, 2, 3, 4, 5, 6])];
   const M = prof(32 * IN).length, pos = [], idx = [];
@@ -75,20 +76,20 @@ function baldwin() {
   const shell = new THREE.BufferGeometry(); shell.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); shell.setIndex(idx);
   shell.computeVertexNormals(); fabricUV(shell, 0.8); add(shell);
 
-  // welt along the outside top edge, round the back and down to each arm's end
+  // welt along the outside top edge, round the back, down the arms and on to the front
   const weltPts = line.map(l => new THREE.Vector3(l.x + l.nx * t * 0.36, l.h - t * 0.17, l.z + l.nz * t * 0.36));
   const welt = r => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(weltPts), 200, r, 8);
   add(fabricUV(welt(0.16 * IN), 1));
 
-  // the base below the seat: full width, square back under the shell, rounded front corners, to an inch off the floor
-  const bs = new THREE.Shape(), cr = 2.2 * IN, by = seat - 3.6 * IN, Rb = R - 0.12 * IN;   // just inside the shell's sides
+  // the base below the seat, between the sides: its front a flat skirt to an inch off the floor
+  const bs = new THREE.Shape(), cr = 0.5 * IN, by = seat - 3.6 * IN, Rb = R - t + 0.25 * IN;
   bs.moveTo(-Rb, -zc); bs.lineTo(-Rb, -(zF - cr)); bs.quadraticCurveTo(-Rb, -zF, -Rb + cr, -zF); bs.lineTo(Rb - cr, -zF);
   bs.quadraticCurveTo(Rb, -zF, Rb, -(zF - cr)); bs.lineTo(Rb, -zc); bs.closePath();
   const base = new THREE.ExtrudeGeometry(bs, { depth: by - yb - 0.6 * IN, bevelEnabled: true, bevelThickness: 0.3 * IN, bevelSize: 0.3 * IN, bevelSegments: 3, curveSegments: 10 });
-  base.rotateX(-Math.PI / 2); base.translate(0, yb + 0.3 * IN, 0); add(fabricUV(base, 0.8));
+  base.rotateX(-Math.PI / 2); base.translate(0, yb + 0.3 * IN, -0.3 * IN); add(fabricUV(base, 0.8));
   // the seat: a tight cushion filling the horseshoe, crowned a little, its front edge welted
   const ri = R - t + 0.15 * IN, ss = new THREE.Shape();
-  const zs = zF - 0.6 * IN;                             // the bevel brings the front out flush with the base
+  const zs = zF - 0.75 * IN;                            // the bevel brings the front out flush with the base
   ss.moveTo(-ri, -zc); ss.lineTo(-ri, -(zs - 1.6 * IN)); ss.quadraticCurveTo(-ri, -zs, -ri + 1.6 * IN, -zs);
   ss.lineTo(ri - 1.6 * IN, -zs); ss.quadraticCurveTo(ri, -zs, ri, -(zs - 1.6 * IN)); ss.lineTo(ri, -zc);
   ss.absarc(0, -zc, ri, 0, Math.PI, false);

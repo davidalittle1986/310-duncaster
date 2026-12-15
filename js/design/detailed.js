@@ -303,6 +303,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   growFloor('Floor__hall1_1', [[31.53, -49.07, 47.40, -48.655], [31.53, -53.38, 37.09, -52.92]]);
   // owner, 14 Dec 2026: the pantry's checker runs on up the corridor past the open shelves to the low unit at its end
   growFloor('Floor__pantry_1', [[33.67, -36.54, 37.53, -30.24]], [33.7, -48.6, 39.88, -36.6]);
+  // owner, 15 Dec 2026: the mudroom's stone met the entry's oak 4.5 in short of the end of the stair-side wall (its end
+  // face at z -33.11); the entry's oak is laid over that strip so the joint runs on in line with the wall's end
+  growFloor('Floor__entry_1', [[42.05, -33.11, 47.40, -32.70, [42.5, -32.15, 47.0, -21.1]]], null, true);
   // owner, 13 Dec 2026: the dining room's built-in shelves and the window returns are painted with its walls
   // (Benjamin Moore 1536 Northern Cliffs), not the white of the trim elsewhere. The built-ins are one object for the
   // whole house, so the part inside the room is split off by triangle and follows the room's paint.
@@ -690,6 +693,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         const lm = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc',
           roughness: 0.22, metalness: 0, envMapIntensity: 0.7, clippingPlanes: [clip] }));   // as the island's top: one draw
         lm.castShadow = lm.receiveShadow = true; const lgG = new THREE.Group(); lgG.name = 'RangeLedge'; lgG.add(lm);
+        // the shadow it throws on the backsplash just below: a band shading from dark under the ledge to nothing
+        { const x = 33.385, y1 = 3.88, y0 = y1 - 0.09, z0 = -34.05, z1 = -23.70, c = new THREE.Color(), col = (v, sh) => { c.setRGB(v, v * 0.97, v * 0.93, THREE.SRGBColorSpace); return [c.r, c.g, c.b]; };
+          const top = col(0.42), bot = col(0.86), P = [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], C = [bot, top, top, bot], pos = [], nor = [], cc = [];
+          for (const k of [0, 2, 1, 0, 3, 2]) { pos.push(...P[k]); nor.push(-1, 0, 0); cc.push(...C[k]); }
+          const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          sg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); sg.setAttribute('color', new THREE.Float32BufferAttribute(cc, 3));
+          lgG.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, clippingPlanes: [clip] }))); }
         lgG.scale.setScalar(FT); lgG.userData.veranda = true; root.add(lgG); }
       // owner, 14 Dec 2026: the front door, from the owner's photo - arched white oak with a 12-lite glazed head (js/design/frontdoor.js)
       const fd = buildFrontDoor(clip, { oakMap: oakM.map }); fd.scale.setScalar(FT); fd.userData.veranda = true; root.add(fd);
