@@ -2,7 +2,7 @@
 // painted too). Everything in Northern Cliffs like the pantry's walls.
 //   - east run (plan x 37.86-39.87, y 36.79-48.64): a full-height pantry cabinet at each end (pairs of tall shaker doors
 //     over pairs of upper doors), between them a base run - a three-drawer stack and two drawer-over-door bays - under a
-//     Taj Mahal top and full-height stone backsplash, and shaker uppers with a light rail; a stepped crown over it all
+//     grey-veined marble top (owner's photo) and a charcoal 2 in mosaic backsplash, and shaker uppers with a light rail; a stepped crown over it all
 //   - west open shelving (plan x 33.67-34.67, y 30.24-38.40): three bays of shelves with nosed edges, full-height
 //     dividers with face stiles, a recessed toe, end panels and a frieze to the ceiling
 //   - the low unit closing the corridor's north end: drawer-over-door fronts
@@ -10,6 +10,7 @@
 // into draws that already exist.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { triplanar } from './island.js';
 
 export const PANTRY = {
   east: { XB: 39.87, XT: 38.20, XF: 37.86, XU: 38.72, S0: -48.64, S1: -45.99, N0: -39.44, N1: -36.79, TOP: 9.91 },
@@ -22,6 +23,24 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
   const bx = (x0, x1, y0, y1, z0, z1, list = paint) => { const b = new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0));
     b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(b); return b; };
   const FD = 0.06;
+  // a square mosaic on the wall plane x = xw (facing -x) over z0..z1, y0..y1: a grout sheet and, a hair proud of it, each
+  // tile as a fan of four triangles whose centre and corners take their own shade, so every tile is softly clouded
+  const tile = { p: [], n: [], c: [] }, col = new THREE.Color();
+  const rnd = (() => { let a = 11; return () => (a = (a * 16807) % 2147483647) / 2147483647; })();
+  const quad = (pts, cs) => { for (const k of [0, 2, 1, 0, 3, 2]) { tile.p.push(...pts[k]); tile.n.push(-1, 0, 0); tile.c.push(...cs[k]); } };
+  const srgb = v => { col.setRGB(v[0], v[1], v[2], THREE.SRGBColorSpace); return [col.r, col.g, col.b]; };
+  const mosaic = (xw, z0, z1, y0, y1) => {
+    const T = 2 / 12, J = 1 / 16 / 12, xg = xw - 0.03, xt = xg - 0.006, grout = srgb([0.6, 0.59, 0.57]);
+    quad([[xg, y0, z0], [xg, y1, z0], [xg, y1, z1], [xg, y0, z1]], [grout, grout, grout, grout]);
+    for (let y = y0 + J / 2; y < y1 - J; y += T) for (let z = z0 + J / 2; z < z1 - J; z += T) {
+      const ya = y, yb = Math.min(y + T - J, y1 - J / 2), za = z, zb = Math.min(z + T - J, z1 - J / 2);
+      const base = 0.2 + 0.13 * rnd(), sh = () => { const v = Math.max(0.12, base + (rnd() - 0.5) * 0.09); return srgb([v * 1.03, v, v * 0.96]); };
+      const cs = [sh(), sh(), sh(), sh()], cm = sh(), ym = (ya + yb) / 2, zm = (za + zb) / 2;
+      const P = [[xt, ya, za], [xt, yb, za], [xt, yb, zb], [xt, ya, zb]];
+      for (let k = 0; k < 4; k++) { const a = P[k], b = P[(k + 1) % 4];
+        for (const [q, c] of [[a, cs[k]], [[xt, ym, zm], cm], [b, cs[(k + 1) % 4]]]) { tile.p.push(...q); tile.n.push(-1, 0, 0); tile.c.push(...c); } }
+    }
+  };
   // a shaker front on a face plane. ax 'x': the face is x = f, the front stands out toward s (+1/-1) in x, spans a0..a1 in z;
   // ax 'z': the face is z = f, spans a0..a1 in x. pull: 'v' (vertical bar at side pv), 'h' (horizontal bar), 'k' (knob at pv)
   const shaker = (ax, f, s, a0, a1, y0, y1, pull, pv) => {
@@ -68,11 +87,10 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
     const W = (N0 - S1) / 3, b = i => [S1 + i * W + 0.02, S1 + (i + 1) * W - 0.02];
     { const [a0, a1] = b(0); for (const [y0, y1] of [[0.38, 1.18], [1.22, 2.0], [2.04, 2.78]]) shaker('x', XF, -1, a0, a1, y0, y1, 'h'); }
     for (const i of [1, 2]) { const [a0, a1] = b(i); shaker('x', XF, -1, a0, a1, 2.22, 2.78, 'h'); pair('x', XF, -1, a0, a1, 0.38, 2.18, { k: 1, y: 1.95 }); }
-    // stone: top with a 1.5" edge and a full-height backsplash
-    const top = bx(XF - 0.1, XB, 2.83, 2.95, S1, N0, stone), spl = bx(XB - 0.05, XB, 2.95, 6.99, S1, N0, stone);
-    const s = 1 / 6.5617;                                         // 2 m to a repeat, as the island's
-    { const P = top.attributes.position, uv = top.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) * s, -P.getZ(i) * s); }
-    { const P = spl.attributes.position, uv = spl.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, -P.getZ(i) * s, P.getY(i) * s); }
+    // stone: top with a 1.5" edge (owner, 14 Dec 2026: grey marble with white veins, not Taj Mahal)
+    bx(XF - 0.1, XB, 2.83, 2.95, S1, N0, stone);
+    // owner, 14 Dec 2026: the backsplash is a charcoal 2 in square mosaic in pale grey grout, up to the light rail
+    mosaic(XB, S1, N0, 2.95, 6.99);
     // uppers with a light rail, the crown stepping back to the talls at both ends
     bx(XU, XB - 0.05, 6.99, TOP, S1, N0); bx(XU - 0.04, XU, 6.93, 7.02, S1, N0);
     for (let i = 0; i < 3; i++) { const [a0, a1] = b(i); pair('x', XU, -1, a0, a1, 7.06, 9.55, { k: 1, y: 7.3 }); }
@@ -108,7 +126,12 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
   const mesh = new THREE.Mesh(clean(paint), pm); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
   const bg = clean(brass); bg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(bg.attributes.position.count * 2), 2));
   g.add(new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ color: '#a9864a', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4, ...cp })));
-  const sm = new THREE.Mesh(clean(stone, true), new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc', roughness: 0.22, metalness: 0, envMapIntensity: 0.7, ...cp }));
+  const sg = clean(stone); triplanar(sg, 2);                     // the photo is 2 ft of stone
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(tile.p, 3));
+  tg.setAttribute('normal', new THREE.Float32BufferAttribute(tile.n, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(tile.c, 3));
+  const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, ...cp }));   // merges with the flat paint
+  tm.receiveShadow = true; g.add(tm);
+  const sm = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc', roughness: 0.22, metalness: 0, envMapIntensity: 0.7, ...cp }));
   sm.receiveShadow = true; g.add(sm);
   return g;
 }

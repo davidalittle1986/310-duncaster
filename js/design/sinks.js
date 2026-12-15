@@ -84,10 +84,11 @@ export function sideSprayer() {
 }
 
 // the pantry's sink run under the window (plan x 31.53-33.54, y 42.95-48.60, 24 in deep, its front facing +x): a stone
+// (owner, 14 Dec 2026: the pantry's grey-veined marble)
 // top with an eased edge, the 27 in taupe undermount basin centred on the window, and behind it, left to right as you
 // stand at it, the bridge faucet's two legs on 8 in centres (spout on the sink's centre line) and the side sprayer
 // 6.5 in on from the right leg. Returns a group in feet.
-export function buildPantrySink(clip, { stoneMap } = {}) {
+export function buildPantrySink(clip, { stoneMap, repeatFt = 2 / 0.3048 } = {}) {
   const cp = { clippingPlanes: [clip] }, g = new THREE.Group(); g.name = 'PantrySink';
   const X0 = 31.53, X1 = 33.62, Z0 = -48.60, Z1 = -42.95, Y0 = 2.92, Y1 = 3.05, bt = 0.02;
   const zc = -45.755, SW = 25 / 12, SD = 16 / 12, sx = X1 - 3 / 12 - SD / 2;
@@ -98,7 +99,7 @@ export function buildPantrySink(clip, { stoneMap } = {}) {
   hole.closePath(); sh.holes.push(hole);
   const slab = new THREE.ExtrudeGeometry(sh, { depth: Y1 - Y0 - 2 * bt, bevelEnabled: true, bevelThickness: bt, bevelSize: bt, bevelSegments: 3, curveSegments: 4 });
   slab.rotateX(-Math.PI / 2); slab.translate(0, Y0 + bt, 0);
-  { const P = slab.attributes.position, uv = slab.attributes.uv, s = 0.3048 / 2;   // the slab image, 2 m to a repeat
+  { const P = slab.attributes.position, uv = slab.attributes.uv, s = 1 / repeatFt;   // the slab image, repeatFt to a repeat
     for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) * s, -P.getZ(i) * s); }
   const stone = new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc', roughness: 0.22, metalness: 0, envMapIntensity: 0.7, ...cp });   // as the island's: one draw
   const sm = new THREE.Mesh(slab, stone); sm.castShadow = sm.receiveShadow = true; g.add(sm);

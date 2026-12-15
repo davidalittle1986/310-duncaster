@@ -17,7 +17,7 @@ import { buildLockers, LOCKERS } from './mudroom.js';
 import { buildPantry, PANTRY } from './pantry.js';
 import { buildFrontDoor } from './frontdoor.js';
 import { buildNookDecor } from './nook.js';
-import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN } from './island.js';
+import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN, triplanar } from './island.js';
 import { buildPantrySink } from './sinks.js';
 import { asset } from './assets.js';
 
@@ -76,8 +76,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   const paperTex = () => { if (!paper) { paper = texLoader.load(asset(BASE + 'wallpaper_ewa.jpg'), () => redraw?.());
     paper.colorSpace = THREE.SRGBColorSpace; paper.wrapS = paper.wrapT = THREE.RepeatWrapping; paper.anisotropy = 8; } return paper; };
   let taj = null;
+  let pmb = null;   // owner, 14 Dec 2026: the pantry's grey marble with white veins (tools/make_pantry_marble.py), 2 ft to a repeat
+  const pantryMarble = () => { if (!pmb) { pmb = texLoader.load(asset(BASE + 'pantry_marble.jpg'), () => redraw?.()); pmb.colorSpace = THREE.SRGBColorSpace;
+    pmb.wrapS = pmb.wrapT = THREE.RepeatWrapping; pmb.anisotropy = 8; } return pmb; };
   const tajTex = () => { if (!taj) { taj = texLoader.load(asset(BASE + 'taj_mahal.jpg'), () => redraw?.()); taj.flipY = false;
-    taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.RepeatWrapping; taj.anisotropy = 8; } return taj; };   // seamless tile (tools/make_taj_mahal.py)
+    taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.RepeatWrapping; taj.anisotropy = 8; } return taj; };   // the owner's slab photo, seamless (tools/make_taj_mahal.py)
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
   // the pantry's lit (MeshStandard) painted parts: Northern Cliffs as the baked walls show it - the scene's warm light
@@ -218,6 +221,20 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       (layers[mm[1] === 'Floor' ? 'floor' : 'paint'][mm[2]] ||= []).push(o);
     }
   });
+  // the model splits each room's paint layer in three (its x/y/z UV sets) though all three are flat paint on one bake
+  // page: each room's layer becomes one mesh, a draw per room instead of three
+  for (const [rid, list] of Object.entries(layers.paint)) {
+    const b = list[0];
+    if (list.length < 2 || !list.every(o => o.parent === b.parent && o.material.lightMap === b.material.lightMap)) continue;
+    const keys = o => Object.keys(o.geometry.attributes).sort().join();
+    if (!list.every(o => keys(o) === keys(b))) continue;
+    list.forEach(o => o.updateMatrix());
+    const inv = b.matrix.clone().invert();
+    b.geometry = mergeGeometries(list.map(o => { const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+      return g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrix)); }));
+    for (const o of list.slice(1)) o.removeFromParent();
+    layers.paint[rid] = [b];
+  }
 
   // show the scheme's floor / paint choices; rooms left alone keep the model's own oak and plaster
   function applyFinishes(scheme) {
@@ -608,8 +625,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const { east: E, shelves: S } = PANTRY, v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
     const inRun = c => c.x > E.XF - 0.06 && c.x < E.XB + 0.03 && c.z > E.S0 - 0.03 && c.z < E.N1 + 0.03 && c.y > 0.005 && c.y < E.TOP + 0.05;
     const inShelves = c => c.x > S.XB - 0.08 && c.x < S.XF + 0.08 && c.z > S.Z0 - 0.06 && c.z < S.Z1 + 0.08;
-    let stone = null;
-    root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; if (/^fin_stone/.test(o.material.name)) stone ||= o.material.map;
+    root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return;
       if (/^(fin_paint__|Stainless|fin_rift_oak)/.test(o.material.name)) hit.push(o); });
     for (const o of hit) {
       const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];
@@ -621,7 +637,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (!n) continue;
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
-    const pc = buildPantry(clip, { paintColor: pantryPanelColor(), stoneMap: stone }); pc.scale.setScalar(FT); pc.userData.veranda = true; root.add(pc);
+    const pc = buildPantry(clip, { paintColor: pantryPanelColor(), stoneMap: pantryMarble() }); pc.scale.setScalar(FT); pc.userData.veranda = true; root.add(pc);
   }
   // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out for more seating; 14 Dec 2026 it is
   // back, so the only overhang is the seating side. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
@@ -667,6 +683,14 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       growFloor('Floor__kitchen_1', [[xe - 0.05, -34.6, 27.85, -23.8, [27.95, -1e9, 1e9, 1e9]],
         [24.09, -34.6, xe - 0.05, -(ISLAND_ZS_PLAN - 0.02), [-1e9, -1e9, 1e9, -34.75]]], null, true);
       eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
+      // owner, 14 Dec 2026: a 3 cm thick, 3 in deep Taj Mahal ledge along the range wall where the subway tile meets the
+      // stone backsplash (top of the backsplash y 3.88, tile face x 33.39, between the talls z -34.05..-23.70)
+      { const lg = new THREE.BoxGeometry(0.25, 0.03 / 0.3048, 34.05 - 23.70).toNonIndexed();
+        lg.translate(33.40 - 0.125, 3.88 + 0.015 / 0.3048, -(34.05 + 23.70) / 2); triplanar(lg, 2 / 0.3048);
+        const lm = new THREE.Mesh(lg, new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc',
+          roughness: 0.22, metalness: 0, envMapIntensity: 0.7, clippingPlanes: [clip] }));   // as the island's top: one draw
+        lm.castShadow = lm.receiveShadow = true; const lgG = new THREE.Group(); lgG.name = 'RangeLedge'; lgG.add(lm);
+        lgG.scale.setScalar(FT); lgG.userData.veranda = true; root.add(lgG); }
       // owner, 14 Dec 2026: the front door, from the owner's photo - arched white oak with a 12-lite glazed head (js/design/frontdoor.js)
       const fd = buildFrontDoor(clip, { oakMap: oakM.map }); fd.scale.setScalar(FT); fd.userData.veranda = true; root.add(fd);
     }
@@ -684,7 +708,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         if (!n) continue;
         const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
       }
-      const ps = buildPantrySink(clip, { stoneMap }); ps.scale.setScalar(FT); ps.userData.veranda = true; root.add(ps);
+      const ps = buildPantrySink(clip, { stoneMap: pantryMarble(), repeatFt: 2 }); ps.scale.setScalar(FT); ps.userData.veranda = true; root.add(ps);
     }
   }
   // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
