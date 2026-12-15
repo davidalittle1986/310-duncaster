@@ -681,6 +681,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       for (const f of tvFrame(sb.max.x - 0.12, sb.max.x + 1.4 / 12, (sb.min.y + sb.max.y) / 2, (sb.min.z + sb.max.z) / 2, w, h, 2.2 / 12)) {
         const m = new THREE.Mesh(f, walM); m.castShadow = true; fg.add(m); }
       fg.scale.setScalar(FT); fg.userData.veranda = true; root.add(fg); } }
+  // owner, 15 Dec 2026: the living room mantel to Farmhouse Stone's shop drawing SK3 (24 Aug 2026) - a TX Buff honed
+  // limestone bolection surround, 71 x 52 in, 41 x 36 1/2 in opening, on a 1 1/4 x 20 x 73 in chamfered hearth
+  { const sur = root.getObjectByName('Fireplace_Surround');
+    if (sur) { root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(sur);
+      sur.visible = false; const fbx = root.getObjectByName('Firebox_Detail'); if (fbx) fbx.visible = false;
+      const fp = livingMantel(b.min.x, (b.min.z + b.max.z) / 2, b.min.y, clip);
+      fp.scale.setScalar(FT); fp.userData.veranda = true; root.add(fp); } }
 
   // the guest quarters' wardrobe shares the game room's painted-cabinet material: split it off in Boothbay Gray
   const qr = plan?.rooms.find(r => r.id === 'quarters');
@@ -1587,6 +1594,159 @@ function tvFrame(x0, x1, yc, zc, w, h, fr) {
   bx(x1, x1 + bead * 0.4, y1 - lip, y1 + fr * 0.35, z0 - lip, z1 + lip); bx(x1, x1 + bead * 0.4, y0 - fr * 0.35, y0 + lip, z0 - lip, z1 + lip);
   bx(x1, x1 + bead * 0.4, y0 + lip, y1 - lip, z0 - fr * 0.35, z0 + lip); bx(x1, x1 + bead * 0.4, y0 + lip, y1 - lip, z1 - lip, z1 + fr * 0.35);
   return out;
+}
+
+// TX Buff honed limestone: a muted grey-buff (owner's showroom photo, 15 Dec 2026), soft cloudy mottling, fine
+// fossil-shell grain and faint bedding; 1024 px over a 3 ft tile, with a matching bump map
+function limestoneTex() {
+  const S = 1024, cv = document.createElement('canvas'), bv = document.createElement('canvas');
+  cv.width = cv.height = bv.width = bv.height = S;
+  const c = cv.getContext('2d'), b = bv.getContext('2d'), r = rand(4417);
+  c.fillStyle = '#a69475'; c.fillRect(0, 0, S, S); b.fillStyle = '#808080'; b.fillRect(0, 0, S, S);
+  const wrap = (x, y, rad, f) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) {
+    const X = x + dx, Y = y + dy; if (X + rad < 0 || X - rad > S || Y + rad < 0 || Y - rad > S) continue; f(X, Y); } };
+  const blob = (n, r0, r1, cols, a0, a1) => { for (let i = 0; i < n; i++) {
+    const x = r() * S, y = r() * S, rad = r0 + (r1 - r0) * r(), col = cols[Math.floor(r() * cols.length)], a = a0 + (a1 - a0) * r();
+    wrap(x, y, rad, (X, Y) => { const g = c.createRadialGradient(X, Y, 0, X, Y, rad);
+      g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.fillRect(X - rad, Y - rad, 2 * rad, 2 * rad); }); } };
+  blob(40, 180, 420, ['138,124,98', '184,170,140', '158,148,128', '176,156,120'], 0.12, 0.24);   // broad cloudy tone
+  blob(160, 30, 110, ['128,116,92', '192,178,150', '152,142,122'], 0.06, 0.16);                  // smaller drifts
+  for (let i = 0; i < 9; i++) {                             // faint wavy bedding lines
+    const y0 = r() * S, amp = 6 + 14 * r(), ph = r() * 6.3, k = (1 + Math.floor(r() * 3)) * 2 * Math.PI / S;
+    c.strokeStyle = r() < 0.5 ? 'rgba(128,118,98,0.10)' : 'rgba(214,204,182,0.12)'; c.lineWidth = 1 + 3 * r();
+    for (const dy of [-S, 0, S]) { c.beginPath(); for (let x = 0; x <= S; x += 8) { const y = y0 + dy + amp * Math.sin(k * x + ph); x ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); } }
+  for (let i = 0; i < 26000; i++) {                         // fine grain: dark pores and pale shell fragments
+    const x = r() * S, y = r() * S, d = r();
+    if (d < 0.55) { c.fillStyle = `rgba(96,86,68,${0.10 + 0.22 * r()})`; c.fillRect(x, y, 1 + r() * 1.6, 1 + r() * 1.6);
+      b.fillStyle = 'rgba(40,40,40,0.5)'; b.fillRect(x, y, 1.5, 1.5); }
+    else if (d < 0.9) { c.fillStyle = `rgba(222,212,190,${0.12 + 0.22 * r()})`; c.fillRect(x, y, 1 + r() * 2, 1 + r() * 1.5); }
+    else { c.save(); c.translate(x, y); c.rotate(r() * Math.PI); c.fillStyle = `rgba(214,202,176,${0.18 + 0.2 * r()})`;
+      c.beginPath(); c.ellipse(0, 0, 2 + 4 * r(), 0.8 + 1.2 * r(), 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+  }
+  for (let i = 0; i < 70; i++) {                            // a few darker fossil hash marks, as in Texas cream/buff stone
+    const x = r() * S, y = r() * S; c.save(); c.translate(x, y); c.rotate(r() * Math.PI);
+    c.strokeStyle = `rgba(110,98,76,${0.12 + 0.12 * r()})`; c.lineWidth = 1; c.beginPath(); c.arc(0, 0, 3 + 5 * r(), 0, Math.PI * (0.6 + 0.6 * r())); c.stroke(); c.restore(); }
+  const mk = (cnv, srgb) => { const t = new THREE.CanvasTexture(cnv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  return { map: mk(cv, true), bump: mk(bv, false) };
+}
+
+// the living room's bolection surround (Farmhouse Stone SK3): legs and head swept from the drawing's section, mitred at the
+// head corners; the face looks along +x from the wall at xW. Section 02, inches from the opening edge (u) and out from the
+// wall (d): a 5 in flat band 1 1/4 in proud, then the 10 in bolection - three small steps, a cyma, and the 8 in outer fillet
+const MANTEL_PROFILE = (() => {
+  const P = [[0, 0], [0, 1.25], [5, 1.25], [5, 4.75], [6.4, 4.75], [6.4, 5.4], [7.9, 5.4], [7.9, 5.7]];
+  const cv = new THREE.SplineCurve([[7.9, 5.7], [9.2, 5.84], [10.4, 6.36], [11.3, 7.06], [12.2, 7.48], [13.45, 7.65]].map(([u, d]) => new THREE.Vector2(u, d)));
+  const curve = cv.getPoints(16).slice(1).map(v => [v.x, v.y, true]); curve[curve.length - 1][2] = false;
+  return [...P, ...curve, [13.6, 7.65], [13.6, 8], [15, 8], [15, 0]];
+})();
+function livingMantel(xW, zc, y0, clip) {
+  const IN = 1 / 12, g = new THREE.Group(), lin = s => Math.pow(Math.max(0, s), 2.2);   // shades are display values; colours are linear
+  const hearthTop = y0 + 0.5 * IN, yO = hearthTop + 36.5 * IN, yJ = hearthTop + 41.125 * IN;   // opening head; the 1/4 in joint
+  const zL = zc - 20.5 * IN, zR = zc + 20.5 * IN;
+  const st = limestoneTex(), TILE = 3;
+  // drawn like the rest of the house (albedo x baked light): the light is folded into the vertex colours - a soft key from
+  // the room's windows, up and to the left, over a strong ambient, times the corner occlusion
+  const stoneM = new THREE.MeshBasicMaterial({ map: st.map, vertexColors: true, clippingPlanes: [clip] });
+  const Lk = new THREE.Vector3(0.78, 0.5, 0.38).normalize();
+  const lit = n => 0.66 + 0.4 * Math.max(0, n.dot(Lk)) - 0.12 * Math.max(0, -n.y);
+  // ---- surround: one geometry, per-vertex shade for the inside corners, the wall line and the leg joints
+  const prof = MANTEL_PROFILE.map(([u, d, smooth]) => ({ u: u * IN, d: d * IN, smooth }));
+  const segN = [];                                          // 2-D outward normal of each profile segment
+  for (let i = 0; i < prof.length - 1; i++) { const du = prof[i + 1].u - prof[i].u, dd = prof[i + 1].d - prof[i].d, l = Math.hypot(du, dd);
+    segN.push([-dd / l, du / l]); }
+  const arc = [0]; for (let i = 1; i < prof.length; i++) arc.push(arc[i - 1] + Math.hypot(prof[i].u - prof[i - 1].u, prof[i].d - prof[i - 1].d));
+  const concave = [[5, 1.25], [6.4, 4.75], [7.9, 5.4], [13.6, 7.65]].map(([u, d]) => [u * IN, d * IN]);
+  const shadeAt = (u, d, n) => {                            // soft occlusion in the inside corners and against the wall
+    let a = 1; for (const [cu, cd] of concave) a -= 0.2 * Math.max(0, 1 - Math.hypot(u - cu, d - cd) / (1.1 * IN));
+    if (Math.abs(n[0]) > 0.9) a -= 0.28 * Math.max(0, 1 - d / (2 * IN));   // returns die into the wall
+    if (n[1] > 0.5 && d < 1.3 * IN) a -= 0.05;              // the band sits in the bolection's shadow
+    return Math.max(0.45, a);
+  };
+  const pos = [], nor = [], uv = [], col = [];
+  const quad = (A, B, C, D, nA, nB, nC, nD, tA, tB, tC, tD, sA, sB, sC, sD, want) => {
+    const e1 = new THREE.Vector3().subVectors(B, A), e2 = new THREE.Vector3().subVectors(C, A), fn = e1.cross(e2);
+    if (fn.lengthSq() < 1e-14) { e1.subVectors(C, A); e2.subVectors(D, A); fn.copy(e1.cross(e2)); }
+    const tri = fn.dot(want) >= 0 ? [[A, nA, tA, sA], [B, nB, tB, sB], [C, nC, tC, sC], [A, nA, tA, sA], [C, nC, tC, sC], [D, nD, tD, sD]]
+      : [[A, nA, tA, sA], [C, nC, tC, sC], [B, nB, tB, sB], [A, nA, tA, sA], [D, nD, tD, sD], [C, nC, tC, sC]];
+    for (const [p, n, t, s] of tri) { pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); uv.push(t[0], t[1]); const l = lin(s); col.push(l, l, l); }
+  };
+  // a member: map(u, d, t) -> point, nmap(nu, nd) -> 3-D normal, rows(u) -> the stations along its length
+  const sweep = (map, nmap, rows, joint) => {
+    for (let i = 0; i < prof.length - 1; i++) {
+      const p0 = prof[i], p1 = prof[i + 1], n = segN[i];
+      const nv = k => { const m = prof[k].smooth && k > 0 && k < segN.length               // smooth through the cyma only
+          ? [(segN[k - 1][0] + segN[k][0]) / 2, (segN[k - 1][1] + segN[k][1]) / 2] : n;
+        const l = Math.hypot(m[0], m[1]); return nmap(m[0] / l, m[1] / l); };
+      const n0 = nv(i), n1 = nv(i + 1), want = nmap(n[0], n[1]);
+      const r0 = rows(p0.u), r1 = rows(p1.u);
+      for (let k = 0; k < r0.length - 1; k++) {
+        const jt = t => (joint ? joint(t, p0.u, p1.u) : 1);
+        const s00 = shadeAt(p0.u, p0.d, n) * jt(r0[k]) * lit(n0), s01 = shadeAt(p1.u, p1.d, n) * jt(r1[k]) * lit(n1);
+        const s11 = shadeAt(p1.u, p1.d, n) * jt(r1[k + 1]) * lit(n1), s10 = shadeAt(p0.u, p0.d, n) * jt(r0[k + 1]) * lit(n0);
+        quad(map(p0.u, p0.d, r0[k]), map(p1.u, p1.d, r1[k]), map(p1.u, p1.d, r1[k + 1]), map(p0.u, p0.d, r0[k + 1]),
+          n0, n1, n1, n0, [arc[i] / TILE, r0[k] / TILE], [arc[i + 1] / TILE, r1[k] / TILE], [arc[i + 1] / TILE, r1[k + 1] / TILE], [arc[i] / TILE, r0[k + 1] / TILE],
+          s00, s01, s11, s10, want);
+      }
+    }
+  };
+  const V = (x, y, z) => new THREE.Vector3(x, y, z), dj = 0.125 * IN;
+  const legRows = u => [hearthTop, hearthTop + 2.5 * IN, yJ - dj, yJ, yJ + dj, yO + u].map(y => Math.min(y, yO + u));
+  const legJoint = (y, u0, u1) => (Math.abs(y - yJ) < 1e-6 && Math.min(u0, u1) >= 4.9 * IN ? 0.6 : y === hearthTop ? 0.82 : 1);
+  sweep((u, d, y) => V(xW + d, y, zL - u), (nu, nd) => V(nd, 0, -nu), legRows, legJoint);
+  sweep((u, d, y) => V(xW + d, y, zR + u), (nu, nd) => V(nd, 0, nu), legRows, legJoint);
+  sweep((u, d, z) => V(xW + d, yO + u, z), (nu, nd) => V(nd, nu, 0), u => [zL - u, zR + u]);
+  const sg = new THREE.BufferGeometry();
+  sg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); sg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  sg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); sg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  // ---- hearth: 1 1/4 x 20 x 73 in, chamfered, 1/2 in proud of the floor, in three equal pieces
+  const hs = new THREE.Shape(), ch = 0.25 * IN, hx0 = xW, hx1 = xW + 20 * IN, hz0 = zc - 36.5 * IN, hz1 = zc + 36.5 * IN;
+  hs.moveTo(hx0 + ch, -(hz0 + ch)); hs.lineTo(hx1 - ch, -(hz0 + ch)); hs.lineTo(hx1 - ch, -(hz1 - ch)); hs.lineTo(hx0 + ch, -(hz1 - ch)); hs.closePath();
+  const hg = new THREE.ExtrudeGeometry(hs, { depth: 1.25 * IN - 2 * ch, bevelEnabled: true, bevelThickness: ch, bevelSize: ch, bevelSegments: 1 });
+  hg.rotateX(-Math.PI / 2); hg.translate(0, hearthTop - 1.25 * IN + ch, 0);
+  { const P = hg.attributes.position, N = hg.attributes.normal, U = hg.attributes.uv, C = [];
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      U.setXY(i, (Math.abs(N.getY(i)) > 0.5 ? z : z + y) / TILE, (Math.abs(N.getY(i)) > 0.5 ? x : y + x) / TILE);
+      const top = N.getY(i) > 0.5, nearWall = x < xW + 1.5 * IN, inBox = z > zL && z < zR && x < xW + 1 * IN;
+      const s = (top ? (inBox ? 0.55 : nearWall ? 0.8 : 1) : 0.92) * lit(new THREE.Vector3(N.getX(i), N.getY(i), N.getZ(i))); const l = lin(s); C.push(l, l, l); }
+    hg.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); }
+  const stone = new THREE.Mesh(mergeGeometries([sg, hg.toNonIndexed()]), stoneM); stone.castShadow = stone.receiveShadow = true; stone.name = 'LivingMantel'; g.add(stone);
+  // hearth joints and the dark line where the hearth meets the floor
+  const jm = new THREE.MeshBasicMaterial({ color: '#6c6250', clippingPlanes: [clip] }), jg = [];
+  for (const zz of [hz0 + (hz1 - hz0) / 3, hz0 + 2 * (hz1 - hz0) / 3]) {
+    const p = new THREE.PlaneGeometry(hx1 - hx0 - ch, 0.09 * IN); p.rotateX(-Math.PI / 2); p.translate((hx0 + hx1 - ch) / 2, hearthTop + 0.002, zz); jg.push(p);
+    const f = new THREE.PlaneGeometry(0.09 * IN, 1.25 * IN); f.rotateY(Math.PI / 2); f.translate(hx1 + 0.002, hearthTop - 0.6 * IN, zz); jg.push(f); }
+  g.add(new THREE.Mesh(mergeGeometries(jg), jm));
+  // ---- firebox to suit the 41 x 36 1/2 opening: splayed sides, a back that rolls forward above 20 in, sooted toward the top
+  const xB = xW - 16 * IN, bw = 14 * IN, roll = 5 * IN, yR = hearthTop + 20 * IN;
+  const half = x => 20.5 * IN + (bw - 20.5 * IN) * (xW - x) / (xW - xB);     // the side planes' half-width at depth x
+  const backX = y => (y <= yR ? xB : xB + roll * (y - yR) / (yO - yR));
+  const hb = herringbone(), bpos = [], buv = [], bcol = [];
+  const soot = y => { const t = (y - hearthTop) / (yO - hearthTop); return 0.6 - 0.2 * t - 0.32 * t * t; };
+  const fquad = (A, B, C, D, ta, tb, tc, td, sa, sb, sc, sd) => { for (const [p, t, s] of [[A, ta, sa], [B, tb, sb], [C, tc, sc], [A, ta, sa], [C, tc, sc], [D, td, sd]]) {
+    bpos.push(p.x, p.y, p.z); buv.push(t[0], t[1]); const l = lin(s); bcol.push(l, l, l); } };
+  const ys = [hearthTop, hearthTop + 12 * IN, yR, hearthTop + 29 * IN, yO];
+  for (let k = 0; k < ys.length - 1; k++) {
+    const ya = ys[k], yb = ys[k + 1], xa = backX(ya), xb = backX(yb), sa = soot(ya) * 0.9, sb = soot(yb) * 0.9;
+    fquad(V(xa, ya, zc - half(xa)), V(xa, ya, zc + half(xa)), V(xb, yb, zc + half(xb)), V(xb, yb, zc - half(xb)),
+      [-half(xa) / 2, ya / 2], [half(xa) / 2, ya / 2], [half(xb) / 2, yb / 2], [-half(xb) / 2, yb / 2], sa, sa, sb, sb);   // back
+    for (const sd of [-1, 1]) {                             // sides, front edge on the opening
+      const A = V(xW, ya, zc + sd * 20.5 * IN), B = V(xa, ya, zc + sd * half(xa)), C = V(xb, yb, zc + sd * half(xb)), D = V(xW, yb, zc + sd * 20.5 * IN);
+      const L = p => Math.hypot(p.x - xW, p.z - (zc + sd * 20.5 * IN)) / 2;
+      const pts = sd < 0 ? [A, B, C, D] : [B, A, D, C], tt = pts.map(p => [L(p), p.y / 2]);
+      const ss = pts.map(p => soot(p.y) * 0.85);
+      fquad(pts[0], pts[1], pts[2], pts[3], ...tt, ...ss); } }
+  { const xa = backX(hearthTop);                            // floor, ashy
+    fquad(V(xW, hearthTop, zc - 20.5 * IN), V(xW, hearthTop, zc + 20.5 * IN), V(xa, hearthTop, zc + half(xa)), V(xa, hearthTop, zc - half(xa)),
+      [-10.25 * IN, 0], [10.25 * IN, 0], [half(xa) / 2, (xW - xa) / 2], [-half(xa) / 2, (xW - xa) / 2], 0.62, 0.62, 0.48, 0.48);
+    const xt = backX(yO);                                   // the throat: near black
+    fquad(V(xW, yO, zc + 20.5 * IN), V(xW, yO, zc - 20.5 * IN), V(xt, yO, zc - half(xt)), V(xt, yO, zc + half(xt)),
+      [0, 0], [1, 0], [1, 1], [0, 1], 0.05, 0.05, 0.03, 0.03); }
+  const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(bpos, 3));
+  fg.setAttribute('uv', new THREE.Float32BufferAttribute(buv, 2)); fg.setAttribute('color', new THREE.Float32BufferAttribute(bcol, 3)); fg.computeVertexNormals();
+  const fb = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({ map: hb, vertexColors: true, side: THREE.DoubleSide, clippingPlanes: [clip] }));
+  fb.receiveShadow = true; fb.name = 'LivingFirebox'; g.add(fb);
+  return g;
 }
 
 function verandaFireplace(bb, clip, art) {
