@@ -235,9 +235,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     for (const o of list.slice(1)) o.removeFromParent();
     layers.paint[rid] = [b];
   }
-  // owner, 15 Dec 2026: the living room's fireplace wall is one flat plane - no chimney breast. The model's breast (3.6 in
-  // proud, plan z 26.1-32.4) goes back into the wall face, the hollow behind it closes, and the whole face between the
-  // corners takes one clean sample of the bake, so the breast's edges and the bake's streaks beside the arches go
+  // owner, 15 Dec 2026: the living room's fireplace wall, cleaned - the model's breast (3.6 in proud, 6 ft 2 in wide) goes
+  // back into the wall face, the hollow behind it closes, and the whole face between the corners takes one clean sample of
+  // the bake, so the bake's streaks beside the arches go. Owner, 16 Dec 2026 (site photo): the middle does come out - a
+  // chimney breast to the architect's plan A1: 7'-0" wide, centred on the 42 in firebox, 4 in proud, floor to ceiling,
+  // built new in the room's paint, its face in the wall's light and each return in the old breast's own baked side light
   root.updateMatrixWorld(true);
   { const fw = root.getObjectByName('GreatRoom_FireWall');
     const inBreast = p => p.x > 2.5 && p.x < 2.86 && p.z > -32.5 && p.z < -26.0 && p.y > -0.05 && p.y < 11.1;
@@ -256,7 +258,22 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         if (l1 < 0 || l2 < 0 || l3 < 0) continue;
         return [0, 1].map(k => l1 * U.getComponent(id[0], k) + l2 * U.getComponent(id[1], k) + l3 * U.getComponent(id[2], k)); }
       return null; };
+    const BZ0 = -29.24 - 3.5, BZ1 = -29.24 + 3.5, BX = 2.48 + 4 / 12, BY = 11.0;   // the breast (plan A1)
+    const sampleZ = (o, zp, pt) => { const g = o.geometry, P = g.attributes.position, U = g.attributes.uv1; if (!U) return null;
+      const ix = g.index ? g.index.array : null, cnt = ix ? ix.length : P.count;
+      for (let t = 0; t < cnt; t += 3) { const id = [0, 1, 2].map(k => (ix ? ix[t + k] : t + k));
+        const ps = id.map(i => v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).clone());
+        if (!ps.every(p => Math.abs(p.z - zp) < 0.02 && p.x > 2.46 && p.x < 2.8)) continue;
+        const [a, b, c] = ps.map(p => [p.x, p.y]), d = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
+        if (Math.abs(d) < 1e-9) continue;
+        const l1 = ((b[1] - c[1]) * (pt[0] - c[0]) + (c[0] - b[0]) * (pt[1] - c[1])) / d, l2 = ((c[1] - a[1]) * (pt[0] - c[0]) + (a[0] - c[0]) * (pt[1] - c[1])) / d, l3 = 1 - l1 - l2;
+        if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+        return [0, 1].map(k => l1 * U.getComponent(id[0], k) + l2 * U.getComponent(id[1], k) + l3 * U.getComponent(id[2], k)); }
+      return null; };
     const wallMeshes = []; fw?.traverse(m => { if (m.isMesh) wallMeshes.push(m); });
+    const lmOf = new Map(); for (const o of wallMeshes) lmOf.set(o, { front: sampleOf(o),   // the face in the same light as the wall round it
+      left: sampleZ(o, -32.34, [2.63, 6.0]), right: sampleZ(o, -26.14, [2.63, 6.0]) });
+    let breastDone = false;
     const paintMeshes = new Set(layers.paint.great || []); root.traverse(m => { if (m.isMesh && /^Paint__great/.test(m.name)) paintMeshes.add(m); });
     const paintList = Object.values(layers.paint).find(l => l.some(m => paintMeshes.has(m))), paintSrc = paintList?.[0];
     const tris = (o, test) => { const P = o.geometry.attributes.position, N = o.geometry.attributes.normal, out = [];
@@ -284,10 +301,25 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const pm = paintSrc.material.clone(); pm.onBeforeCompile = paintSrc.material.onBeforeCompile; pm.customProgramCacheKey = paintSrc.material.customProgramCacheKey;
       pm.lightMap = o.material.lightMap; pm.lightMapIntensity = o.material.lightMapIntensity;
       const coat = new THREE.Mesh(pg, pm); coat.name = 'FireWallPaint'; coat.position.copy(o.position); coat.quaternion.copy(o.quaternion); coat.scale.copy(o.scale);
-      o.parent.add(coat); coat.visible = paintSrc.visible; paintList.push(coat); }
-    // the Frame TV hung on the breast goes back with it
-    for (const n of ['FrameTV', 'FrameTV_Screen']) { const o = root.getObjectByName(n); if (!o) continue;
-      const p = o.getWorldPosition(new THREE.Vector3()); p.x -= 0.3; o.parent.worldToLocal(p); o.position.copy(p); o.updateMatrixWorld(true); } }
+      o.parent.add(coat); coat.visible = paintSrc.visible; paintList.push(coat);
+      const lm = lmOf.get(o); if (breastDone || !lm?.front) continue; breastDone = true;
+      // the breast: front with the firebox opening (41 in, to the head 37 in off the floor) cut through, and two returns
+      // (three panels round the opening, facing into the room, each a little over its neighbour so no seam can open)
+      const IN = 1 / 12, zL = -29.24 - 20.5 * IN, zR = -29.24 + 20.5 * IN, ov = 0.02;
+      const panel = (z0, z1, y0, y1) => { const q = new THREE.PlaneGeometry(z1 - z0, y1 - y0).toNonIndexed(); q.rotateY(Math.PI / 2); q.translate(BX, (y0 + y1) / 2, (z0 + z1) / 2); return q; };
+      const fg = mergeGeometries([panel(BZ0, zL + ov, 0, BY), panel(zR - ov, BZ1, 0, BY), panel(zL, zR, 37 * IN, BY)]);
+      const side = (z, nz) => { const q = new THREE.PlaneGeometry(BX - 2.48, BY).toNonIndexed(); if (nz < 0) q.rotateY(Math.PI); q.translate((BX + 2.48) / 2, BY / 2, z); return q; };
+      const parts = [[fg, lm.front], [side(BZ0, -1), lm.left || lm.front], [side(BZ1, 1), lm.right || lm.front]];
+      const toLocal = o.matrixWorld.clone().invert(), bg = [];
+      for (const [q, uv] of parts) { const n = q.attributes.position.count, out = new THREE.BufferGeometry();
+        for (const [k, at] of Object.entries(o.geometry.attributes)) {
+          if (k === 'position' || k === 'normal') { out.setAttribute(k, q.attributes[k].clone()); continue; }
+          const arr = new Float32Array(n * at.itemSize); if (k === 'uv1') for (let i = 0; i < n; i++) { arr[2 * i] = uv[0]; arr[2 * i + 1] = uv[1]; }
+          out.setAttribute(k, new THREE.BufferAttribute(arr, at.itemSize)); }
+        out.applyMatrix4(toLocal); bg.push(out); }
+      const br = new THREE.Mesh(mergeGeometries(bg), pm); br.name = 'FireWallBreast'; br.position.copy(o.position); br.quaternion.copy(o.quaternion); br.scale.copy(o.scale);
+      o.parent.add(br); br.visible = paintSrc.visible; paintList.push(br); }
+  }
 
   // show the scheme's floor / paint choices; rooms left alone keep the model's own oak and plaster
   function applyFinishes(scheme) {
@@ -783,12 +815,12 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d');
       c.filter = 'blur(6px)'; c.fillStyle = 'rgba(40,34,28,0.32)'; c.fillRect(14, 16, 100, 100);
       const shM = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, clippingPlanes: [clip] });
-      const frameTV = (Wi, Hi, Di) => { const W = Wi * IN, H = Hi * IN, D = Di * IN, bz = 0.6 * IN, x0 = 2.49 + 0.25 * IN, x1 = x0 + D, yc = yBot + H / 2, g = new THREE.Group();
+      const frameTV = (Wi, Hi, Di) => { const W = Wi * IN, H = Hi * IN, D = Di * IN, bz = 0.6 * IN, x0 = 2.48 + 4 * IN + 0.25 * IN, x1 = x0 + D, yc = yBot + H / 2, g = new THREE.Group();
         const bx = new THREE.Mesh(new THREE.BoxGeometry(D, H, W), body); bx.position.set((x0 + x1) / 2, yc, zc); bx.castShadow = true; g.add(bx);
         const pg = new THREE.PlaneGeometry(W - 2 * bz, H - 2 * bz); pg.rotateY(Math.PI / 2);
         const sc = new THREE.Mesh(pg, scM); sc.position.set(x1 + 0.002, yc, zc); g.add(sc);
         const sh = new THREE.PlaneGeometry(W + 0.5, H + 0.5); sh.rotateY(Math.PI / 2);
-        const sm = new THREE.Mesh(sh, shM); sm.position.set(2.49 + 0.004, yc - 0.06, zc); g.add(sm);
+        const sm = new THREE.Mesh(sh, shM); sm.position.set(2.48 + 4 * IN + 0.006, yc - 0.06, zc); g.add(sm);
         g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); return g; };
       const sets = { 65: frameTV(57.35, 32.75, 0.98), 75: frameTV(66.2, 37.8, 1.1) };
       let size = 65; try { if (localStorage.getItem('duncaster.livingTV') === '75') size = 75; } catch {}
@@ -802,7 +834,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   { const sur = root.getObjectByName('Fireplace_Surround');
     if (sur) { root.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(sur);
       sur.visible = false; const fbx = root.getObjectByName('Firebox_Detail'); if (fbx) fbx.visible = false;
-      const fp = livingMantel(2.49, (b.min.z + b.max.z) / 2, b.min.y, clip);   // on the flat wall (breast removed above)
+      const fp = livingMantel(2.48 + 4 / 12 + 0.01, (b.min.z + b.max.z) / 2, b.min.y, clip);   // on the breast's face (above)
       fp.scale.setScalar(FT); fp.userData.veranda = true; root.add(fp); } }
 
   // the guest quarters' wardrobe shares the game room's painted-cabinet material: split it off in Boothbay Gray
