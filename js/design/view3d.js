@@ -215,7 +215,8 @@ export function createView3d(host, plan) {
   let down = null;
   renderer.domElement.addEventListener('pointerdown', e => (down = [e.clientX, e.clientY]));
   renderer.domElement.addEventListener('pointerup', e => {
-    if (!measuring || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    if (!measuring) { tapThing(e); return; }
     const p = pick(e); if (!p) return;
     const d = new THREE.Mesh(dotGeo, dotMat); d.position.copy(p); d.renderOrder = 10; meas.add(d);
     if (!first) { first = p; dot = d; hooks.onMeasure?.('Move to the second point and tap to finish'); }
@@ -230,6 +231,24 @@ export function createView3d(host, plan) {
     }
     dirty = true;
   });
+  // owner, 15 Dec 2026: things that switch when tapped (the living room TV's 65"/75"): a tap on a mesh whose group
+  // carries userData.onTap runs it, and a note shows what it switched to
+  function tapThing(e) {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects([detailed ? detailed.root : house, furn], true).find(h => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false;
+      return !(h.object.material?.transparent); });
+    if (!hit) return;
+    for (let o = hit.object; o; o = o.parent) if (o.userData.onTap) { const msg = o.userData.onTap(); dirty = true; if (msg) tapNote(msg); return; }
+  }
+  let noteEl = null, noteT = 0;
+  function tapNote(msg) {
+    if (!noteEl) { noteEl = document.createElement('div'); noteEl.style.cssText = 'position:absolute;left:50%;top:18%;transform:translateX(-50%);' +
+      'background:rgba(255,255,255,0.92);color:#2b2621;font:500 14px/1.2 system-ui,sans-serif;padding:8px 14px;border-radius:18px;' +
+      'box-shadow:0 2px 10px rgba(0,0,0,0.15);pointer-events:none;transition:opacity .4s;z-index:5'; host.appendChild(noteEl); }
+    noteEl.textContent = msg + ' — tap the TV to switch'; noteEl.style.opacity = '1'; clearTimeout(noteT); noteT = setTimeout(() => (noteEl.style.opacity = '0'), 1800);
+  }
   function clearMeasures() { live = liveLab = null; meas.traverse(o => { if (o.isCSS2DObject) o.element.remove(); }); meas.clear(); first = null; dirty = true; }
 
   // ─── loop ───
