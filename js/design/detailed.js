@@ -768,14 +768,29 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         const knob = new THREE.SphereGeometry(0.105, 24, 16); knob.scale(0.75, 1, 1); knob.translate(xf + sd * 0.22, yk, zk);
         for (const gm of [rose, neck, knob]) { const m = new THREE.Mesh(gm, brass); m.castShadow = true; kg.add(m); } }
       kg.scale.setScalar(FT); kg.userData.veranda = true; root.add(kg); } }
-  // owner, 15 Dec 2026: the living room's Frame TV in a white oak frame (owner, second pass: white oak to match the cabinetry), deep enough that the screen sits set back in it
+  // owner, 15 Dec 2026 (third pass): no picture frame - a Samsung The Frame 65" (LS03D/LS03F) on its Slim Fit wall mount:
+  // 57.35 x 32.75 x 0.98 in without stand (Samsung's 2024 LS03D dimension sheet), its thin charcoal metal edge ~0.6 in round
+  // the panel, hung ~1/4 in off the wall, centred on the mantel where the old TV hung, showing the owner's art in art
+  // mode inside a white digital mat (the art image's own painted oak frame cropped away)
   { const tv = root.getObjectByName('FrameTV'), scr = root.getObjectByName('FrameTV_Screen');
-    if (tv && scr) { root.updateMatrixWorld(true); const sb = new THREE.Box3().setFromObject(scr), walM = tvFrameMat(clip);
-      tv.traverse(m => { if (m.isMesh) m.material = walM; });
-      const fg = new THREE.Group(), w = sb.max.z - sb.min.z, h = sb.max.y - sb.min.y;
-      for (const f of tvFrame(sb.max.x - 0.12, sb.max.x + 1.4 / 12, (sb.min.y + sb.max.y) / 2, (sb.min.z + sb.max.z) / 2, w, h, 2.2 / 12)) {
-        const m = new THREE.Mesh(f, walM); m.castShadow = true; fg.add(m); }
-      fg.scale.setScalar(FT); fg.userData.veranda = true; root.add(fg); } }
+    if (tv && scr) { root.updateMatrixWorld(true); const sb = new THREE.Box3().setFromObject(scr), IN = 1 / 12;
+      tv.visible = false; scr.visible = false;
+      const W = 57.35 * IN, H = 32.75 * IN, D = 0.98 * IN, bz = 0.6 * IN, x0 = 2.49 + 0.25 * IN, x1 = x0 + D;
+      const yc = (sb.min.y + sb.max.y) / 2, zc = (sb.min.z + sb.max.z) / 2, g = new THREE.Group();
+      const body = new THREE.MeshStandardMaterial({ color: '#2c2b29', metalness: 0.55, roughness: 0.42, clippingPlanes: [clip] });
+      const bx = new THREE.Mesh(new THREE.BoxGeometry(D, H, W), body); bx.position.set((x0 + x1) / 2, yc, zc); bx.castShadow = true; g.add(bx);
+      const at = artTex().clone(); at.needsUpdate = true; at.repeat.set(0.956, 0.93); at.offset.set(0.022, 0.035);
+      const pg = new THREE.PlaneGeometry(W - 2 * bz, H - 2 * bz); pg.rotateY(Math.PI / 2);
+      const sc = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: at, color: '#ece9e2', clippingPlanes: [clip] }));
+      sc.position.set(x1 + 0.002, yc, zc); g.add(sc);
+      // a soft contact shadow on the wall round the set
+      const sh = new THREE.PlaneGeometry(W + 0.5, H + 0.5); sh.rotateY(Math.PI / 2);
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128; const c = cv.getContext('2d'), gr = c.createRadialGradient(64, 64, 20, 64, 64, 64);
+      c.fillStyle = 'rgba(0,0,0,0)'; c.fillRect(0, 0, 128, 128); c.filter = 'blur(6px)'; c.fillStyle = 'rgba(40,34,28,0.32)'; c.fillRect(14, 16, 100, 100);
+      const st = new THREE.CanvasTexture(cv);
+      const sm = new THREE.Mesh(sh, new THREE.MeshBasicMaterial({ map: st, transparent: true, depthWrite: false, clippingPlanes: [clip] }));
+      sm.position.set(2.49 + 0.004, yc - 0.06, zc); g.add(sm);
+      g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); } }
   // owner, 15 Dec 2026: the living room mantel to Farmhouse Stone's shop drawing SK3 (24 Aug 2026) - a TX Buff honed
   // limestone bolection surround, 71 x 52 in, 41 x 36 1/2 in opening, on a 1 1/4 x 20 x 73 in chamfered hearth
   { const sur = root.getObjectByName('Fireplace_Surround');
