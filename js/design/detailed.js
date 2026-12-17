@@ -629,56 +629,19 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
     }
   }
-  // owner, 13 Dec 2026: the privacy trees along the back fence are pleached (clear trunks under one clipped, boxed canopy
-  // that runs the fence) - they replace the two flowering trees; the boxwoods and flowers below stay
-  const yp = root.getObjectByName('Yard_Plants'), fence = root.getObjectByName('Yard_Fence'), bed = root.getObjectByName('Yard_Bed');
-  if (yp && fence) {
-    root.updateMatrixWorld(true);
-    const v = new THREE.Vector3(), c = new THREE.Vector3();
-    for (const o of [...yp.children]) {
-      if (/^Bark__/.test(o.material?.name || '')) { o.removeFromParent(); continue; }
-      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keepIdx = [];
-      for (let t = 0; t < idx.length; t += 3) {
-        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld)); c.divideScalar(3);
-        if (c.y < 3.5) keepIdx.push(idx[t], idx[t + 1], idx[t + 2]);
-      }
-      if (!keepIdx.length) { o.removeFromParent(); continue; }
-      const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(g.attributes)) ng.setAttribute(n, at); ng.setIndex(keepIdx); o.geometry = ng;
-    }
-    const fb = new THREE.Box3().setFromObject(fence), bb = bed ? new THREE.Box3().setFromObject(bed) : fb;
-    const pr = pleachedRow(fb.min.x + 0.6, fb.max.x - 0.6, fb.min.z + 1.5, clip);
-    pr.scale.setScalar(FT); pr.userData.veranda = true; root.add(pr);
-  }
-  // owner, 15 Dec 2026: the lawn is one continuous sheet of grass from fence to fence (no striped lattice over white),
-  // and the back bed runs fence to fence. The model's turf strips go; one grass sheet covers the yard's deck level,
-  // the pool cut out of it; the bed's mulch is carried on to the left fence over the old lawn corner and tree pit.
+  // owner, 17 Dec 2026 (landscaper's plan): around the pool, 24 in steps set on the diagonal in artificial turf run the
+  // back, right and house sides; nine tree-form hollies stand in an L along the back and left fences with nine Sunshine
+  // Ligustrum between them, in a mulched bed; star jasmine is wired to the rest of the back fence. The pleached row, the
+  // model's boxwoods and flowers, its bed and its lawn strips all go.
   {
-    const turf = root.getObjectByName('Yard_Turf'); const meshesOf = o => { const a = []; o?.traverse(m => m.isMesh && a.push(m)); return a; };
-    for (const m of meshesOf(turf)) m.visible = false;
-    const deck = meshesOf(root.getObjectByName('Pool_Hardscape')).find(m => /^YardDeckWhite/.test(m.material?.name || ''));
-    const tris = [], v = new THREE.Vector3();
-    if (deck) { root.updateMatrixWorld(true); const g = deck.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i);
-      for (let t = 0; t < idx.length; t += 3) { const ps = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(deck.matrixWorld).clone());
-        if (ps.every(p => Math.abs(p.y - 0.10) < 0.02)) tris.push(ps.map(p => [p.x, p.z])); } }
-    // the strip west of the deck, between the veranda and the bed, to the left fence
-    // the yard less the pool's shell (x 5-26.2, z -77 to -60.8); the coping and the fountain wall stand above it
-    tris.length = 0;
-    for (const [x0, z0, x1, z1] of [[-1.2, -81.3, 30.6, -77.0], [-1.2, -60.8, 30.6, -56.56], [-1.2, -77.0, 5.0, -60.8], [26.2, -77.0, 30.6, -60.8]]) tris.push([[x0, z0], [x1, z1], [x1, z0]], [[x0, z0], [x0, z1], [x1, z1]]);
-    const pos = [], uv = [], nor = [];
-    for (const tr of tris) { const a = tr[0], b = tr[1], c = tr[2], cr = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-      for (const p of cr < 0 ? [a, b, c] : [a, c, b]) { pos.push(p[0], 0.112, p[1]); uv.push(p[0] / 6, p[1] / 6); nor.push(0, 1, 0); } }
-    if (pos.length) {
-      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      gg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); gg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-      const lawn = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ map: lawnTex(), roughness: 0.95, clippingPlanes: [clip] }));
-      lawn.receiveShadow = true; const lg = new THREE.Group(); lg.add(lawn); lg.scale.setScalar(FT); lg.userData.veranda = true; root.add(lg);
-    }
-    // the bed: fresh mulch over its whole run, fence to fence
-    { const pg = new THREE.PlaneGeometry(30.95 + 1.3, 85.75 - 81.25); pg.rotateX(-Math.PI / 2); pg.translate((30.95 - 1.3) / 2, 0.15, -(85.75 + 81.25) / 2);
-      const U = pg.attributes.uv, P = pg.attributes.position; for (let i = 0; i < P.count; i++) U.setXY(i, P.getX(i) / 4, P.getZ(i) / 4);
-      const bm = new THREE.Mesh(pg, new THREE.MeshStandardMaterial({ map: mulchTex(), roughness: 1, clippingPlanes: [clip] })); bm.receiveShadow = true;
-      const bg = new THREE.Group(); bg.add(bm); bg.scale.setScalar(FT); bg.userData.veranda = true; root.add(bg); }
-  }  // the kitchen's apron sink (x 26.32-28.61, floor at y 2.33): the model's dark shadow sheet over the bowl comes out
+    const meshesOf = o => { const a = []; o?.traverse(m => m.isMesh && a.push(m)); return a; };
+    for (const n of ['Yard_Plants', 'Yard_Bed', 'Yard_Turf']) for (const m of meshesOf(root.getObjectByName(n))) m.visible = false;
+    // the fence's baked light carried the old shrubs' shadows: it is lit live instead, so the new planting shades it
+    for (const m of meshesOf(root.getObjectByName('Yard_Fence'))) { if (Array.isArray(m.material)) continue; const o = m.material;
+      m.material = new THREE.MeshStandardMaterial({ name: o.name, map: o.map, color: '#e8e3dc', roughness: 0.9, clippingPlanes: o.clippingPlanes }); m.receiveShadow = true; }
+    const g = poolLandscape(clip); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
+  }
+  // the kitchen's apron sink (x 26.32-28.61, floor at y 2.33): the model's dark shadow sheet over the bowl comes out
   { const sw = root.getObjectByName('Kitchen_SinkWall'), hit = []; root.updateMatrixWorld(true);   // the model's dark sheet over the bowl goes
     sw?.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^fin_shadow/.test(o.material.name)) hit.push(o); });
     const v = new THREE.Vector3(), c = new THREE.Vector3();
@@ -1531,58 +1494,193 @@ function leafTex() {
   return { map: mk(cv, true), bump: mk(bv, false) };
 }
 
-// a row of pleached trees in world feet along x at depth z (owner, 13 Dec 2026: each tree reads on its own, with a gap
-// between heads, and far more detail): ~6.5 ft clear trunks that fork into the head, each head a clipped, softly
-// squared canopy - a lumpy leafy core for body, hundreds of alpha-cut leaf sprays breaking its outline, a few
-// branch tips showing through. All the trees merge to three draws (core, sprays, bark).
-function pleachedRow(xa, xb, z, clip) {
-  const g = new THREE.Group(), r = rand(31337), lt = leafTex(), cp = { clippingPlanes: [clip] };
-  const leafM = new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 4, roughness: 0.85, ...cp });
-  const sprayM = new THREE.MeshStandardMaterial({ map: sprayTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.8, ...cp });
-  const barkM = new THREE.MeshStandardMaterial({ map: barkTex(), roughness: 0.95, ...cp });
-  const L = xb - xa, n = Math.max(2, Math.round(L / 7.2)), pitch = L / n, y0 = 6.6, y1 = 13.2, D = 3.0;
-  const cores = [], sprays = [], bark = [];
-  const nz = (x, y, zz) => Math.sin(x * 2.1 + y * 0.7) * 0.5 + Math.sin(x * 0.63 - zz * 2.4 + y * 1.5) * 0.5 + Math.sin(y * 2.7 + x * 0.31 + zz) * 0.35;
-  for (let t = 0; t < n; t++) {
-    const cx = xa + pitch * (t + 0.5) + (r() - 0.5) * 0.4, W = pitch - 1.3 - r() * 0.4, H = y1 - y0 - r() * 0.6, cy = y0 + H / 2 + 0.2;
-    // core: a superellipsoid head (squared, soft corners) with leafy lumps
-    const core = new THREE.SphereGeometry(1, 40, 28), P = core.attributes.position, uv = core.attributes.uv;
-    for (let i = 0; i < P.count; i++) {
-      let x = P.getX(i), y = P.getY(i), zz = P.getZ(i);
-      const sg = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
-      x = sg(x, 0.45); y = sg(y, 0.55); zz = sg(zz, 0.5);                       // squared but rounded
-      const X = x * W / 2, Y = y * H / 2, Z = zz * D / 2, d = 0.22 * nz(X + cx, Y, Z) + 0.08 * (r() - 0.5);
-      const l = Math.hypot(X, Y, Z) || 1;
-      P.setXYZ(i, cx + X + X / l * d, cy + Y + Y / l * d, z + Z + Z / l * d);
-      uv.setXY(i, (X + Z + cx) / 3, Y / 3);
+// the yard round the pool in world feet (landscaper's plan, 17 Dec 2026)
+function poolLandscape(clip) {
+  const g = new THREE.Group(), cp = { clippingPlanes: [clip] }, r = rand(1717);
+  const XL = -1.2, XR = 30.95, ZB = -85.7, ZH = -56.6;            // fences' inner faces, the veranda's edge
+  const PX0 = 5, PX1 = 26.2, PZ0 = -77, PZ1 = -60.8;               // the pool's shell, coping included
+  const BX = 22.4, BZ = -81.6, LX = 3.8, LZ = -62.4;               // the bed: back run to x BX, out to z BZ; left run to x LX, down to z LZ
+  const TY = 0.112, MY = 0.15;
+  const add = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
+  const flat = (rects, y, tile) => { const pos = [], uv = [], nor = [];
+    for (const [x0, z0, x1, z1] of rects) for (const [x, z] of [[x0, z0], [x0, z1], [x1, z1], [x0, z0], [x1, z1], [x1, z0]]) { pos.push(x, y, z); uv.push(x / tile, -z / tile); nor.push(0, 1, 0); }
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return q; };
+  // artificial turf everywhere but the pool and the bed
+  const tt = turfTex();
+  add(flat([[BX, ZB, XR, BZ], [LX, BZ, XR, PZ0], [PX1, PZ0, XR, PZ1], [LX, PZ0, PX0, PZ1], [XL, LZ, LX, PZ1], [XL, PZ1, XR, ZH]], TY, 4),
+    new THREE.MeshStandardMaterial({ map: tt, bumpMap: tt, bumpScale: 1.5, roughness: 0.92, ...cp }), false);
+  // the bed: shredded hardwood mulch with a steel edge where it meets the turf
+  add(flat([[XL, ZB, BX, BZ], [XL, BZ, LX, LZ]], MY, 4), new THREE.MeshStandardMaterial({ map: mulchTex(), roughness: 1, ...cp }), false);
+  const metal = [], edge = (x0, z0, x1, z1) => { const L = Math.hypot(x1 - x0, z1 - z0), b = new THREE.BoxGeometry(L + 0.02, 0.1, 0.025);
+    b.rotateY(-Math.atan2(z1 - z0, x1 - x0)); b.translate((x0 + x1) / 2, 0.13, (z0 + z1) / 2); metal.push(b); };
+  edge(BX, ZB, BX, BZ); edge(BX, BZ, LX, BZ); edge(LX, BZ, LX, LZ); edge(LX, LZ, XL, LZ);
+
+  // ── the steps: 24 in squares on the diagonal, ~3 in of turf between, one lattice for all three runs, cut at the edges ──
+  const M = 0.25, H = 20.6 / 13, X0 = 28.575, Z0 = -79.3, HD = Math.SQRT2;   // lattice step H (rows land on each run's centre line)
+  const runs = [[LX + M, BZ + M, XR - M, PZ0 - M], [PX1 + M, PZ0 - M, XR - M, PZ1 + M], [LX + M, PZ1 + M, XR - M, ZH - M]];
+  const seams = [PZ0 - M, PZ1 + M];
+  const clipRect = (poly, [x0, z0, x1, z1]) => { let P = poly;
+    for (const [k, v, s] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) { const out = [];
+      for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], ia = (A[k] - v) * s >= 0, ib = (B[k] - v) * s >= 0;
+        if (ia) out.push(A); if (ia !== ib) { const t = (v - A[k]) / (B[k] - A[k]); out.push([A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t]); } }
+      P = out; if (P.length < 3) return []; }
+    return P; };
+  const area2 = P => { let s = 0; for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length]; s += A[0] * B[1] - B[0] * A[1]; } return s; };
+  const TOP = 0.165, E = 0.03, BOT = 0.09;
+  const sp = [], sn = [], su = [], sc = [], pv = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fnm = new THREE.Vector3();
+  const tri = (a, b, c, out, col) => {                            // one triangle, wound to face `out`
+    e1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); e2.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); fnm.crossVectors(e1, e2);
+    if (fnm.dot(pv.set(...out)) < 0) [b, c] = [c, b]; fnm.normalize(); if (fnm.dot(pv) < 0) fnm.negate();
+    for (const p of [a, b, c]) { sp.push(...p); sn.push(fnm.x, fnm.y, fnm.z); su.push(p[0] / 3, -p[2] / 3); sc.push(...col); } };
+  for (let a = Math.floor((LX - X0) / H) - 1; a <= Math.ceil((XR - X0) / H) + 1; a++)
+    for (let b = Math.floor((BZ - Z0) / H) - 1; b <= Math.ceil((ZH - Z0) / H) + 1; b++) {
+      if ((a + b) & 1) continue;
+      const cx = X0 + a * H, cz = Z0 + b * H, d = HD;              // half-diagonal of a 2 ft square
+      const dia = [[cx + d, cz], [cx, cz + d], [cx - d, cz], [cx, cz - d]];
+      const k = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453, f = 0.9 + 0.13 * (k - Math.floor(k));   // each stone's own tone
+      const warm = [f * 1.0, f * 0.985, f * 0.955];
+      for (const rc of runs) {
+        let P = clipRect(dia, rc); if (P.length < 3) continue;
+        if (Math.abs(area2(P)) / 2 < 0.12) continue;               // no slivers
+        if (area2(P) > 0) P = P.reverse();                         // wound so its top faces up
+        const n = P.length, ofs = [], nrm = [];
+        for (let i = 0; i < n; i++) { const A = P[i], B = P[(i + 1) % n], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz) || 1;
+          nrm.push([dz / L, -dx / L]); ofs.push(seams.some(z => Math.abs(A[1] - z) < 1e-6 && Math.abs(B[1] - z) < 1e-6) ? 0 : E); }
+        const inner = P.map((_, i) => {                            // inset corner: the offset lines of edges i-1 and i
+          const j = (i + n - 1) % n, A = P[j], B = P[i], C = P[(i + 1) % n];
+          const p1 = [A[0] + nrm[j][0] * ofs[j], A[1] + nrm[j][1] * ofs[j]], d1 = [B[0] - A[0], B[1] - A[1]];
+          const p2 = [B[0] + nrm[i][0] * ofs[i], B[1] + nrm[i][1] * ofs[i]], d2 = [C[0] - B[0], C[1] - B[1]];
+          const den = d1[0] * d2[1] - d1[1] * d2[0]; if (Math.abs(den) < 1e-9) return p2;
+          const t = ((p2[0] - p1[0]) * d2[1] - (p2[1] - p1[1]) * d2[0]) / den; return [p1[0] + d1[0] * t, p1[1] + d1[1] * t]; });
+        for (let i = 1; i < n - 1; i++) tri([inner[0][0], TOP, inner[0][1]], [inner[i][0], TOP, inner[i][1]], [inner[i + 1][0], TOP, inner[i + 1][1]], [0, 1, 0], warm);
+        for (let i = 0; i < n; i++) { const i2 = (i + 1) % n, o = [-nrm[i][0], 0, -nrm[i][1]], A = P[i], B = P[i2], a2 = inner[i], b2 = inner[i2];
+          const ch = [o[0] * 0.7, 0.7, o[2] * 0.7], sd = warm.map(x => x * 0.78);
+          tri([A[0], TOP - E, A[1]], [B[0], TOP - E, B[1]], [b2[0], TOP, b2[1]], ch, warm); tri([A[0], TOP - E, A[1]], [b2[0], TOP, b2[1]], [a2[0], TOP, a2[1]], ch, warm);
+          tri([A[0], BOT, A[1]], [B[0], BOT, B[1]], [B[0], TOP - E, B[1]], o, sd); tri([A[0], BOT, A[1]], [B[0], TOP - E, B[1]], [A[0], TOP - E, A[1]], o, sd); }
+      }
     }
-    core.computeVertexNormals(); cores.push(core);
-    // leaf sprays scattered over the head's surface, tilted outwards
-    for (let k = 0; k < 240; k++) {
-      // owner, 15 Dec 2026: no sprays hanging off the heads' ends - front, back and top faces only, kept in from the ends
-      const u = (r() * 2 - 1) * 0.86, v = r() * 2 - 1, w = r() < 0.5 ? -1 : 1, face = r() < 0.75 ? 0 : 2;
-      let X, Y, Z; if (face === 0) { X = u * W / 2; Y = v * H / 2 * 0.9; Z = w * D / 2; } else { X = u * W / 2; Y = (w > 0 ? 1 : -0.85) * H / 2; Z = v * D / 2 * 0.85; }
-      const sz = 0.5 + r() * 0.45, q = new THREE.PlaneGeometry(sz, sz);
-      q.rotateZ(r() * Math.PI * 2); q.rotateX((r() - 0.5) * 1.4); q.rotateY(Math.atan2(X, Z) + (r() - 0.5) * 0.9);
-      q.translate(cx + X, cy + Y * (1.0 + r() * 0.04), z + Z * (1.03 + r() * 0.06)); sprays.push(q);
-    }
-    // trunk with a slight lean, a flare at the base and three limbs forking into the head
-    const tx = cx + (r() - 0.5) * 0.25, top = y0 + 1.4;
-    const tr = new THREE.CylinderGeometry(0.15, 0.26, top, 14, 6); const TP = tr.attributes.position;
-    for (let i = 0; i < TP.count; i++) { const yy = TP.getY(i) + top / 2, f = Math.max(0, 1 - yy / 0.6); TP.setX(i, TP.getX(i) * (1 + f * 0.5) + yy * 0.01); TP.setZ(i, TP.getZ(i) * (1 + f * 0.5)); }
-    tr.translate(tx, top / 2, z); bark.push(tr);
-    for (let b = 0; b < 4; b++) {
-      const a = (b / 4) * Math.PI * 2 + r(), p0 = new THREE.Vector3(tx, top - 0.6, z);
-      const p2 = new THREE.Vector3(cx + Math.cos(a) * W * 0.42, cy + (r() - 0.2) * H * 0.35, z + Math.sin(a) * D * 0.42);
-      const p1 = new THREE.Vector3((p0.x + p2.x) / 2, p0.y + 1.4, (p0.z + p2.z) / 2);
-      bark.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 8, 0.08 - b * 0.008, 6, false));
-    }
+  { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(sn, 3));
+    q.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2)); q.setAttribute('color', new THREE.Float32BufferAttribute(sc, 3));
+    const st = stepStoneTex(); add(q, new THREE.MeshStandardMaterial({ map: st, bumpMap: st, bumpScale: 0.6, vertexColors: true, roughness: 0.82, ...cp })); }
+
+  // ── planting ──
+  const lt = leafTex(), lumpy = (cx, cy, cz, RX, RY, RZ, amp, seed) => {
+    const s = new THREE.SphereGeometry(1, 36, 26), P = s.attributes.position, U = s.attributes.uv;
+    for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      const d = 1 + amp * (Math.sin(x * 5.1 + seed + y * 2.3) * 0.5 + Math.sin(z * 4.3 - y * 3.7 + seed * 2) * 0.5 + Math.sin((x + z) * 7.7 + y * 6.1 + seed) * 0.3);
+      P.setXYZ(i, cx + x * RX * d, cy + y * RY * d, cz + z * RZ * d); U.setXY(i, U.getX(i) * RX * 6.3 / 2 + seed, U.getY(i) * RY * 3.1 / 2); }
+    s.computeVertexNormals(); return s.toNonIndexed(); };
+  const q0 = new THREE.Vector3(0, 0, 1), qd = new THREE.Vector3(), qq = new THREE.Quaternion();
+  const sprayOn = (list, cx, cy, cz, RX, RY, RZ, n, s0, s1, ylo = -1) => {   // leaf sprays over a head, facing out
+    for (let k = 0; k < n; k++) { let u = r() * 2 - 1; if (u < ylo) u = ylo + r() * 0.2; const th = r() * Math.PI * 2, w = Math.sqrt(1 - u * u);
+      qd.set(Math.cos(th) * w, u, Math.sin(th) * w); const sz = s0 + r() * (s1 - s0), q = new THREE.PlaneGeometry(sz, sz);
+      q.rotateZ(r() * Math.PI * 2); qq.setFromUnitVectors(q0, qd.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.7)).normalize()); q.applyQuaternion(qq);
+      const e = 0.94 + r() * 0.16; q.translate(cx + qd.x * RX * e, cy + qd.y * RY * e, cz + qd.z * RZ * e); list.push(q.toNonIndexed()); } };
+  // tree-form holly (30 gal): a clear trunk to ~4'-6", one dense, rounded head
+  const hc = [], hs = [], bark = [];
+  const hollies = [[0.6, -83.75], [5.3, -83.75], [10.0, -83.75], [14.7, -83.75], [19.4, -83.75], [0.75, -79.05], [0.75, -74.35], [0.75, -69.65], [0.75, -64.95]];
+  hollies.forEach(([x, z], i) => {
+    const s = 0.94 + r() * 0.12, RX = 1.8 * s, RY = 1.85 * s, RZ = 1.8 * s, top = 4.5 + (r() - 0.5) * 0.3, cy = top + RY * 0.82;
+    const lean = (r() - 0.5) * 0.12, tx = x + lean;
+    hc.push(lumpy(tx, cy, z, RX, RY, RZ, 0.07, i * 3.1));
+    sprayOn(hs, tx, cy, z, RX, RY, RZ, 700, 0.45, 0.75, -0.8);
+    const tr = new THREE.CylinderGeometry(0.11, 0.17, top + 0.9, 12, 5), TP = tr.attributes.position;
+    for (let k = 0; k < TP.count; k++) { const yy = TP.getY(k) + (top + 0.9) / 2, fl = Math.max(0, 1 - yy / 0.5); TP.setX(k, TP.getX(k) * (1 + fl * 0.55) + lean * yy / top); TP.setZ(k, TP.getZ(k) * (1 + fl * 0.55)); }
+    tr.translate(x, MY + (top + 0.9) / 2 - 0.05, z); bark.push(tr.toNonIndexed());
+    for (let b = 0; b < 3; b++) { const a = b * 2.1 + r(), p0 = new THREE.Vector3(tx, top + 0.3, z), p2 = new THREE.Vector3(tx + Math.cos(a) * RX * 0.5, cy + 0.2, z + Math.sin(a) * RZ * 0.5);
+      bark.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, new THREE.Vector3((p0.x + p2.x) / 2, p0.y + 0.7, (p0.z + p2.z) / 2), p2), 6, 0.05, 5, false).toNonIndexed()); }
+  });
+  add(mergeGeometries(hc), new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 3, color: '#4a6448', roughness: 0.55, ...cp }));
+  add(mergeGeometries(hs), new THREE.MeshStandardMaterial({ map: sprayTexOf(6161, 'holly'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45, ...cp }));
+  // Sunshine Ligustrum (3 gal): low golden mounds between the trees
+  const lc = [], ls = [];
+  for (const [x, z] of [[2.95, -82.55], [7.65, -82.55], [12.35, -82.55], [17.05, -82.55], [21.3, -82.55], [2.75, -81.0], [2.75, -76.7], [2.75, -72.0], [2.75, -67.3]]) {
+    const s = 0.9 + r() * 0.2, RX = 0.78 * s, RY = 0.62 * s, cy = MY + RY * 0.8;
+    lc.push(lumpy(x, cy, z, RX, RY, RX, 0.08, x + z)); sprayOn(ls, x, cy, z, RX * 0.97, RY * 0.97, RX * 0.97, 420, 0.24, 0.4, -0.3); }
+  add(mergeGeometries(lc), new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 3, color: '#7f7a34', roughness: 0.7, ...cp }));
+  add(mergeGeometries(ls), new THREE.MeshStandardMaterial({ map: sprayTexOf(7272, 'ligustrum'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, ...cp }));
+  // star jasmine (7 x 3 gal) trained on galvanised wires across the back fence from the hollies to the right fence
+  const js = [], FZ = ZB + 0.02, J0 = BX + 0.3, J1 = XR - 0.1;
+  for (const y of [1.25, 2.5, 3.75, 5.0]) { const w = new THREE.CylinderGeometry(0.012, 0.012, J1 - J0, 5); w.rotateZ(Math.PI / 2); w.translate((J0 + J1) / 2, y, FZ + 0.1); metal.push(w);
+    for (let x = J0 + 0.1; x < J1; x += 2.6) { const eb = new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6); eb.rotateX(Math.PI / 2); eb.translate(x, y, FZ + 0.05); metal.push(eb); } }
+  for (let p = 0; p < 7; p++) {
+    const bx = J0 + (J1 - J0) * (p + 0.5) / 7;
+    for (let st = 0; st < 4; st++) { const a = (st / 3 - 0.5) * 1.6 + (r() - 0.5) * 0.3, top = 3.6 + r() * 1.5, p0 = new THREE.Vector3(bx, MY, FZ + 0.28);
+      const p2 = new THREE.Vector3(bx + Math.sin(a) * 1.4, top, FZ + 0.1), p1 = new THREE.Vector3(bx + Math.sin(a) * 0.4, top * 0.45, FZ + 0.16);
+      bark.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 8, 0.022, 4, false).toNonIndexed()); }
+    for (let k = 0; k < 170; k++) {
+      const t = Math.pow(r(), 0.8), y = MY + 0.2 + t * 5.0, half = 0.35 + Math.min(1, t * 1.6) * 0.95, x = bx + (r() * 2 - 1) * half;
+      if (x < J0 - 0.2 || x > J1) continue;
+      const sz = 0.34 + r() * 0.22, q = new THREE.PlaneGeometry(sz, sz);
+      q.rotateZ(r() * Math.PI * 2); q.rotateX((r() - 0.5) * 0.9); q.rotateY((r() - 0.5) * 1.0);
+      q.translate(x, y, FZ + 0.08 + r() * 0.26 * (1 - t * 0.5)); js.push(q.toNonIndexed()); }
   }
-  const nonIdx = a => a.map(q => q.index ? q.toNonIndexed() : q);
-  const cm = new THREE.Mesh(mergeGeometries(nonIdx(cores)), leafM); cm.castShadow = cm.receiveShadow = true; g.add(cm);
-  const sm = new THREE.Mesh(mergeGeometries(nonIdx(sprays)), sprayM); sm.castShadow = true; g.add(sm);
-  const bm = new THREE.Mesh(mergeGeometries(nonIdx(bark)), barkM); bm.castShadow = true; g.add(bm);
+  add(mergeGeometries(js), new THREE.MeshStandardMaterial({ map: sprayTexOf(8383, 'jasmine'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.5, ...cp }));
+  add(mergeGeometries(bark), new THREE.MeshStandardMaterial({ map: barkTex(), roughness: 0.95, ...cp }));
+  // cedar posts closing the back corners, where the fence runs left a gap the old shrubs hid
+  const posts = [[XL - 0.1, ZB - 0.15], [XR + 0.12, ZB - 0.15]].map(([x, z]) => { const b = new THREE.BoxGeometry(0.42, 6.2, 0.42).toNonIndexed(); b.translate(x, 3.1, z); return b; });
+  add(mergeGeometries(posts), new THREE.MeshStandardMaterial({ color: '#b08660', roughness: 0.9, ...cp }));
+  add(mergeGeometries(metal.map(q => q.index ? q.toNonIndexed() : q)), new THREE.MeshStandardMaterial({ color: '#4f5254', metalness: 0.6, roughness: 0.45, ...cp }));
   return g;
+}
+
+// leaf sprays on a transparent ground: holly (spined, glossy, a few berries), Sunshine Ligustrum (small golden ovals),
+// star jasmine (dark glossy ovals with white star flowers)
+function sprayTexOf(seed, kind) {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(seed);
+  const pal = { holly: ['#1c381c', '#234423', '#2b5229', '#183018', '#33602f', '#1f3f22'],
+    ligustrum: ['#c9bf34', '#b9b52e', '#d8cf55', '#a5ad31', '#e2d660', '#93a33a', '#cfc443'],
+    jasmine: ['#1f4220', '#28502a', '#2f5d2e', '#22462a', '#3a6a35'] }[kind];
+  const L0 = kind === 'holly' ? 17 : kind === 'ligustrum' ? 11 : 12, N = kind === 'holly' ? 110 : 150;
+  c.strokeStyle = kind === 'ligustrum' ? '#6b6a2e' : '#3a3324'; c.lineWidth = 2;
+  for (let s = 0; s < 5; s++) { const a = s * 1.25 + r(); c.beginPath(); c.moveTo(S / 2, S / 2); c.lineTo(S / 2 + Math.cos(a) * S * 0.42, S / 2 + Math.sin(a) * S * 0.42); c.stroke(); }
+  for (let i = 0; i < N; i++) {
+    const a = r() * Math.PI * 2, d = Math.pow(r(), 0.6) * S * 0.42, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, L = L0 * (0.75 + r() * 0.5);
+    c.save(); c.translate(x, y); c.rotate(r() * Math.PI * 2); c.fillStyle = pal[Math.floor(r() * pal.length)];
+    c.beginPath();
+    if (kind === 'holly') {                                        // a spined outline: points out along both edges
+      c.moveTo(-L, 0); for (let k = 1; k <= 5; k++) { const xx = -L + k * L * 2 / 6; c.lineTo(xx - L * 0.12, -L * 0.42); c.lineTo(xx, -L * 0.62 * Math.sin(Math.PI * k / 6) - 2); }
+      c.lineTo(L, 0); for (let k = 5; k >= 1; k--) { const xx = -L + k * L * 2 / 6; c.lineTo(xx + L * 0.12, L * 0.42); c.lineTo(xx, L * 0.62 * Math.sin(Math.PI * k / 6) + 2); }
+      c.closePath();
+    } else c.ellipse(0, 0, L, L * 0.5, 0, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = 'rgba(255,255,255,0.09)'; c.beginPath(); c.ellipse(-L * 0.2, -L * 0.12, L * 0.5, L * 0.14, 0, 0, Math.PI * 2); c.fill();   // gloss
+    c.strokeStyle = 'rgba(10,25,10,0.35)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-L, 0); c.lineTo(L, 0); c.stroke(); c.restore();
+  }
+  if (kind === 'holly') for (let i = 0; i < 7; i++) { const x = S * (0.25 + r() * 0.5), y = S * (0.25 + r() * 0.5);
+    for (let k = 0; k < 3; k++) { c.fillStyle = k ? '#a3121a' : '#c8202a'; c.beginPath(); c.arc(x + (r() - 0.5) * 10, y + (r() - 0.5) * 10, 3.5, 0, Math.PI * 2); c.fill(); } }
+  if (kind === 'jasmine') for (let i = 0; i < 16; i++) { const x = S * (0.15 + r() * 0.7), y = S * (0.15 + r() * 0.7), R = 6 + r() * 3, a0 = r();
+    c.fillStyle = '#fbfaf3'; for (let k = 0; k < 5; k++) { const a = a0 + k * Math.PI * 2 / 5; c.save(); c.translate(x, y); c.rotate(a + 0.35); c.beginPath(); c.ellipse(R * 0.55, 0, R * 0.55, R * 0.24, 0, 0, Math.PI * 2); c.fill(); c.restore(); }
+    c.fillStyle = '#e9e2b8'; c.beginPath(); c.arc(x, y, 1.6, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+
+// artificial turf: dense even blades in two greens with a tan thatch below (4 ft tile); also its own bump
+function turfTex() {
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(5151);
+  c.fillStyle = '#4d7d36'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 9000; i++) { const x = r() * S, y = r() * S; c.strokeStyle = r() < 0.5 ? '#8a7a4a' : '#6f6a3c'; c.globalAlpha = 0.5; c.lineWidth = 1.2;
+    c.beginPath(); c.arc(x, y, 2 + r() * 3, r() * 6, r() * 6 + 2.5); c.stroke(); }
+  const cols = ['#4f8538', '#5a913f', '#669c45', '#73a84c', '#457a33', '#5e9640', '#7fb257'];
+  for (let i = 0; i < 90000; i++) { const x = r() * S, y = r() * S, L = 4 + r() * 6, a = -Math.PI / 2 + (r() - 0.5) * 1.6;
+    c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.globalAlpha = 0.6 + r() * 0.4; c.lineWidth = 0.9 + r() * 0.7;
+    c.beginPath(); c.moveTo(x, y); c.quadraticCurveTo(x + Math.cos(a) * L * 0.5 + 1, y + Math.sin(a) * L * 0.5, x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
+  c.globalAlpha = 1;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// the steps: pale cast limestone, fine speckle, a few pores and soft clouding (3 ft tile); also its own bump
+function stepStoneTex() {
+  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(2424);
+  c.fillStyle = '#e3ddd0'; c.fillRect(0, 0, S, S);
+  for (let i = 0; i < 180; i++) { const x = r() * S, y = r() * S, R = 40 + r() * 140, g = c.createRadialGradient(x, y, 0, x, y, R);
+    const t = r() < 0.5 ? '205,196,178' : '240,236,226'; g.addColorStop(0, `rgba(${t},0.35)`); g.addColorStop(1, `rgba(${t},0)`);
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { c.save(); c.translate(dx, dy); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); c.restore(); } }
+  for (let i = 0; i < 26000; i++) { const x = r() * S, y = r() * S, v = r(); c.fillStyle = v < 0.45 ? 'rgba(150,140,122,0.45)' : v < 0.8 ? 'rgba(250,248,242,0.6)' : 'rgba(120,110,95,0.5)';
+    c.fillRect(x, y, 1 + r() * 1.6, 1 + r() * 1.6); }
+  for (let i = 0; i < 500; i++) { const x = r() * S, y = r() * S; c.fillStyle = 'rgba(110,100,86,0.45)'; c.beginPath(); c.arc(x, y, 1 + r() * 2.2, 0, Math.PI * 2); c.fill(); }
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
 // shredded hardwood mulch, warm brown (4 ft tile)
@@ -1594,36 +1692,6 @@ function mulchTex() {
     c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.lineWidth = 1.5 + r() * 2.5; c.lineCap = 'round';
     c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
   const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-
-// a continuous lawn: fine blades in mixed greens, no stripes (6 ft tile)
-function lawnTex() {
-  const S = 1024, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(5150);
-  c.fillStyle = '#5f8a45'; c.fillRect(0, 0, S, S);
-  for (let i = 0; i < 260; i++) { const x = r() * S, y = r() * S, R = 30 + r() * 90, g = c.createRadialGradient(x, y, 0, x, y, R);
-    const t = r() < 0.5 ? '78,118,56' : '112,150,74'; g.addColorStop(0, `rgba(${t},0.18)`); g.addColorStop(1, `rgba(${t},0)`);
-    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { c.save(); c.translate(dx, dy); c.fillStyle = g; c.fillRect(x - R, y - R, 2 * R, 2 * R); c.restore(); } }
-  const cols = ['#4c7537', '#567f3d', '#6a9548', '#79a453', '#3f6630', '#86ad5c', '#5e8a42'];
-  for (let i = 0; i < 60000; i++) { const x = r() * S, y = r() * S, L = 3 + r() * 6, a = -Math.PI / 2 + (r() - 0.5) * 1.2;
-    c.strokeStyle = cols[Math.floor(r() * cols.length)]; c.globalAlpha = 0.55 + r() * 0.45; c.lineWidth = 0.8 + r() * 0.9;
-    c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); c.stroke(); }
-  c.globalAlpha = 1;
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
-}
-
-// a spray of small leaves on a transparent ground, for the tree heads' outline
-function sprayTex() {
-  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d'), r = rand(4321);
-  const greens = ['#2f5a2a', '#3a6b31', '#467a37', '#2a4f26', '#557f3c', '#6a9446', '#3f6e34', '#7fa650'];
-  c.strokeStyle = '#3d3226'; c.lineWidth = 2;
-  for (let s = 0; s < 5; s++) { const a = s * 1.25 + r(); c.beginPath(); c.moveTo(S / 2, S / 2); c.lineTo(S / 2 + Math.cos(a) * S * 0.42, S / 2 + Math.sin(a) * S * 0.42); c.stroke(); }
-  for (let i = 0; i < 150; i++) {
-    const a = r() * Math.PI * 2, d = Math.pow(r(), 0.6) * S * 0.44, x = S / 2 + Math.cos(a) * d, y = S / 2 + Math.sin(a) * d, L = 9 + r() * 9;
-    c.save(); c.translate(x, y); c.rotate(r() * Math.PI * 2); c.fillStyle = greens[Math.floor(r() * greens.length)];
-    c.beginPath(); c.ellipse(0, 0, L, L * 0.55, 0, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(15,35,12,0.4)'; c.lineWidth = 1; c.beginPath(); c.moveTo(-L, 0); c.lineTo(L, 0); c.stroke(); c.restore();
-  }
-  const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 // grey-brown bark with vertical fissures, tiled up the trunk
