@@ -231,3 +231,20 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .fov-presets button { flex: 1 1 0; min-width: 0; white-space: nowrap; height: 30px; border-radius: 15px; border: 1px solid var(--border); background: none; cursor: pointer;
   font-size: 0.72rem; color: var(--muted); padding: 0 4px; }
 .fov-presets button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* ─── walkthrough: the route on the plan, and the walk controls ─── */
+.plan.walking { cursor: crosshair; }
+.plan.walking .room { cursor: crosshair; }
+.plan .walk-route { fill: none; stroke: var(--accent); stroke-width: 5px; vector-effect: non-scaling-stroke; stroke-linecap: round;
+  stroke-linejoin: round; opacity: 0.9; pointer-events: none; }
+.plan .walk-live { fill: none; stroke: var(--accent); stroke-width: 3px; vector-effect: non-scaling-stroke; stroke-linecap: round;
+  stroke-linejoin: round; stroke-dasharray: 6 5; opacity: 0.8; pointer-events: none; }
+.plan .walk-chev { fill: none; stroke: #fff; stroke-width: 2px; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.plan .walk-start { fill: #fff; stroke: var(--accent); stroke-width: 3px; vector-effect: non-scaling-stroke; pointer-events: none; }
+.plan .walk-end { fill: var(--accent); stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; pointer-events: none; }
+#dockwalk { flex-wrap: wrap; }
+.walk-prog { flex-basis: 100%; height: 4px; margin: 0 auto 4px; max-width: 320px; border-radius: 2px; background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); overflow: hidden; }
+.walk-prog i { display: block; height: 100%; width: 0; background: var(--accent); }
+.pill-btn:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 400px) { .pill-btn.views-bubble { padding: 0 9px; } }

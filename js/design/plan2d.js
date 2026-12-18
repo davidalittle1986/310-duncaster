@@ -3,6 +3,7 @@ import { glyph, TYPE, FLAT, WALL_HUNG } from './catalog.js';
 import { corners, aabbOf, hits, snapToWalls, roomAt, roomBounds, fmtFtIn } from './geom.js';
 import { roomFinish } from './finishes.js';
 import { state, snapshot, commit } from './store.js';
+import { refineRoute, lengthOf } from './walk.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag);
@@ -11,9 +12,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 
 export function createPlan(svg, plan, hooks) {
   const g = {};
-  for (const k of ['rooms', 'floor', 'fixed', 'walls', 'labels', 'pieces', 'dims', 'overlay']) g[k] = el('g', { class: k }, svg);
+  for (const k of ['rooms', 'floor', 'fixed', 'walls', 'labels', 'pieces', 'dims', 'overlay', 'walk']) g[k] = el('g', { class: k }, svg);
   const view = { cx: 0, cy: 0, k: 10 };                       // centre (plan ft) and pixels per foot
   let selected = null, room = null, measuring = false, mStart = null, mHover = null;
+  let walking = false, walkRaw = null, walkRoute = null, stroke = null;
 
   // ─── static house ───
   const R = (b, cls, parent, extra = {}) => el('rect', { x: b.x0, y: -b.y1, width: b.x1 - b.x0, height: b.y1 - b.y0, class: cls, ...extra }, parent);
@@ -154,6 +156,40 @@ export function createPlan(svg, plan, hooks) {
     hooks.onMeasure?.('Tap two points to measure · tap × to remove one');
   }
 
+  // ─── walkthrough route: draw a line with one finger; it's tidied into a walkable path (walk.js) ───
+  function drawWalk() {
+    g.walk.textContent = '';
+    if (!walking) return;
+    const line = (pts, cls) => el('polyline', { points: pts.map(([x, y]) => `${x},${-y}`).join(' '), class: cls }, g.walk);
+    if (walkRoute) {
+      line(walkRoute, 'walk-route');
+      // chevrons along the way, pointing the direction of travel
+      const u = Math.max(0.35, 7 / view.k), every = Math.max(4, 70 / view.k);
+      let next = every * 0.6, s = 0;
+      for (let i = 1; i < walkRoute.length; i++) {
+        const [ax, ay] = walkRoute[i - 1], [bx, by] = walkRoute[i]; s += Math.hypot(bx - ax, by - ay);
+        if (s < next || i > walkRoute.length - 6) continue;
+        next = s + every;
+        const a = Math.atan2(-(by - ay), bx - ax) * 180 / Math.PI;
+        el('path', { d: `M ${-u} ${-u} L 0 0 L ${-u} ${u}`, class: 'walk-chev', transform: `translate(${bx} ${-by}) rotate(${a})` }, g.walk);
+      }
+      const [sx, sy] = walkRoute[0], [ex, ey] = walkRoute.at(-1), [px, py] = walkRoute.at(-4) || walkRoute[0];
+      el('circle', { cx: sx, cy: -sy, r: Math.max(0.35, 8 / view.k), class: 'walk-start' }, g.walk);
+      const r = Math.max(0.5, 11 / view.k), a = Math.atan2(-(ey - py), ex - px) * 180 / Math.PI;
+      el('path', { d: `M ${r} 0 L ${-r * 0.7} ${r * 0.75} L ${-r * 0.7} ${-r * 0.75} Z`, class: 'walk-end', transform: `translate(${ex} ${-ey}) rotate(${a})` }, g.walk);
+    }
+    if (stroke && stroke.length > 1) line(stroke, 'walk-live');
+  }
+  function setWalking(on) { walking = on; stroke = null; if (on) { select(null); if (measuring) setMeasuring(false); } svg.classList.toggle('walking', on); drawWalk(); }
+  function setWalkRaw(raw) { walkRaw = raw && raw.length > 1 ? raw : null; walkRoute = walkRaw ? refineRoute(walkRaw, plan, state.scheme.pieces) : null; drawWalk(); hooks.onWalk?.(walkRoute, walkRaw); }
+  function endStroke() {
+    const st = stroke; stroke = null;
+    if (!st || st.length < 2 || lengthOf(st) < 1.5) { drawWalk(); return; }            // a tap or a dab: ignore it
+    // starting near the end of the last line carries it on; anywhere else starts afresh
+    const joins = walkRaw && Math.hypot(st[0][0] - walkRaw.at(-1)[0], st[0][1] - walkRaw.at(-1)[1]) < Math.max(2, 34 / view.k);
+    setWalkRaw(joins ? walkRaw.concat(st.slice(1)) : st);
+  }
+
   // ─── view ───
   const insets = () => ({ top: (document.querySelector('.topbar')?.getBoundingClientRect().bottom || 100) + 8,
     bottom: 78 + (document.getElementById('inspector')?.hidden === false && innerWidth < 760 ? 150 : 0), side: innerWidth >= 760 && selected ? 340 : 12 });
@@ -164,7 +200,7 @@ export function createPlan(svg, plan, hooks) {
     const vx = view.cx - fx / view.k, vy = -view.cy - fy / view.k;
     svg.setAttribute('viewBox', `${vx} ${vy} ${W / view.k} ${H / view.k}`);
     if (selected) drawOverlay();
-    drawDims();
+    drawDims(); drawWalk();
   }
   function fit([x0, y0, x1, y1], pad = 1.5) {
     const W = svg.clientWidth, H = svg.clientHeight, I = insets();
@@ -188,9 +224,14 @@ export function createPlan(svg, plan, hooks) {
     if (pts.size === 2) {                                          // second finger: pinch / pan the view
       const [a, b] = [...pts.values()];
       drag = { mode: 'pinch', d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+      if (stroke) { stroke = null; drawWalk(); }                    // two fingers mean move the plan, not draw
       return;
     }
     const t = e.target, [px, py] = toPlan(e.clientX, e.clientY);
+    if (walking) {
+      if (e.button === 1 || e.button === 2) { drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return; }
+      drag = { mode: 'walk' }; stroke = [[px, py]]; return;
+    }
     if (measuring) {
       if (t.dataset?.mdel) { drag = { mode: 'mdel', id: t.dataset.mdel }; return; }
       drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, cx: view.cx, cy: view.cy, moved: false }; return;
@@ -215,6 +256,12 @@ export function createPlan(svg, plan, hooks) {
       zoomAt(m[0], m[1], d / drag.d); drag.d = d; drag.m = m; return;
     }
     const [px, py] = toPlan(e.clientX, e.clientY);
+    if (drag.mode === 'walk') {
+      if (!stroke) return;
+      const [lx, ly] = stroke.at(-1);
+      if (Math.hypot(px - lx, py - ly) >= Math.max(0.15, 3 / view.k)) { stroke.push([px, py]); drawWalk(); }
+      return;
+    }
     if (drag.mode === 'pan') {
       if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
       drag.moved = true;
@@ -241,9 +288,11 @@ export function createPlan(svg, plan, hooks) {
     pts.delete(e.pointerId);
     if (!drag) return;
     if (drag.mode === 'pinch') { if (pts.size === 0) drag = null; return; }
+    if (drag.mode === 'walk') { drag = null; endStroke(); return; }
     if (drag.mode === 'mdel') {
       snapshot(); state.scheme.measures = (state.scheme.measures || []).filter(m => m.id !== drag.id); drag = null; commit('measures'); return;
     }
+    if (drag.mode === 'pan' && walking) { drag = null; return; }
     if (drag.mode === 'pan' && !drag.moved && measuring) { const [px, py] = toPlan(e.clientX, e.clientY); drag = null; measureTap(px, py); return; }
     if (drag.mode === 'pan' && !drag.moved) {                    // a tap: pick a room, drop the selection
       const [px, py] = toPlan(e.clientX, e.clientY), r = roomAt(plan, px, py);
@@ -253,6 +302,7 @@ export function createPlan(svg, plan, hooks) {
     drag = null;
   };
   svg.addEventListener('pointerup', up);
+  svg.addEventListener('contextmenu', e => { if (walking) e.preventDefault(); });
   svg.addEventListener('pointercancel', up);
   svg.addEventListener('wheel', e => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * 0.0018)); }, { passive: false });
 
@@ -271,6 +321,7 @@ export function createPlan(svg, plan, hooks) {
   return {
     redraw() { drawFloors(); drawPieces(); drawDims(); },
     setMeasuring, get measuring() { return measuring; },
+    setWalking, setWalkRaw, get walking() { return walking; }, get walkRoute() { return walkRoute; }, get walkRaw() { return walkRaw; },
     select, setRoom, fit, centre, applyView,
     getView: () => ({ cx: +view.cx.toFixed(2), cy: +view.cy.toFixed(2), span: +(Math.min(svg.clientWidth, svg.clientHeight) / view.k).toFixed(2) }),
     setView(v) { view.cx = v.cx; view.cy = v.cy; view.k = Math.min(svg.clientWidth, svg.clientHeight) / v.span; applyView(); },

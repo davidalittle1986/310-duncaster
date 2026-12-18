@@ -39,6 +39,11 @@ const p2 = createPlan(svg, plan, {
   onEdit: () => {},
   onRoomTap: () => {},                                            // rooms are opened from the menu only, so taps never unlock furniture
   onMeasure: m => ($('#hint').textContent = m),
+  onWalk: (route, raw) => {
+    $('#walk-go').disabled = !route; $('#walk-clear').hidden = !walkDrawing || !raw;
+    try { raw ? localStorage.setItem(WALK_KEY, JSON.stringify(raw)) : localStorage.removeItem(WALK_KEY); } catch (e) { /* private mode */ }
+    hint();
+  },
 });
 
 // 2D measuring: tap two points; the dimensions belong to the design (saved with it) and show / hide as a set
@@ -88,6 +93,10 @@ sel.onchange = () => chooseRoom(sel.value);
 
 function hint() {
   const h = $('#hint');
+  if (walkState) { h.textContent = { walking: 'Walking… tap to pause', paused: 'Paused · drag to look around · tap to walk on',
+    done: 'End of the walk · drag to look around', loading: 'Loading the full model…' }[walkState] || ''; return; }
+  if (walkDrawing) { h.textContent = p2.walkRoute ? 'Start walk · or keep drawing from the arrow · Clear to start over'
+    : 'Draw your route with one finger, through the doors · two fingers move the plan'; return; }
   if (view === '3d') { h.textContent = measuring ? 'Tap two points to measure' : 'Drag to orbit · pinch to zoom · two fingers to pan'; return; }
   if (p2.measuring) { h.textContent = 'Tap two points to measure · tap × to remove one'; return; }
   if (p2.selected) h.textContent = 'Drag to move · drag the round handle to rotate';
@@ -145,6 +154,7 @@ $('#undo-btn').onclick = () => { if (!undo()) toast('Nothing to undo'); };
 // 2D <-> 3D
 let measuring = false;
 async function setView(v, cam) {
+  if (v === '3d' && view === '3d' && walkState && !startingWalk) return;       // already walking in 3D
   view = v;
   document.querySelectorAll('#view-seg button').forEach(b => b.classList.toggle('on', b.dataset.view === v));
   $('#dock2d').hidden = v !== '2d'; $('#dock3d').hidden = v !== '3d'; if (v !== '3d') window.__fovUI?.open(false);
@@ -152,6 +162,7 @@ async function setView(v, cam) {
   $('#stage3d').hidden = v !== '3d';
   if (v === '3d') {
     if (p2.measuring) setMeasuring2d(false);
+    if (walkDrawing && !startingWalk) setWalkDrawing(false);
     $('#inspector').hidden = true;
     if (!view3d) {
       toast('Loading 3D…', 0);
@@ -159,9 +170,9 @@ async function setView(v, cam) {
       view3d = createView3d($('#stage3d'), plan);
       view3d.hooks.onFov = f => window.__fovUI?.show(f); window.__fovUI?.show(view3d.fov);
       view3d.hooks.onMeasure = m => ($('#hint').textContent = m);
-      view3d.hooks.onSharpen = (f, done) => { if (view === '3d' && !measuring) $('#hint').textContent = done ? 'Drag to orbit · pinch to zoom · two fingers to pan' : `Sharpening textures… ${Math.round(f * 100)}%`; };
+      view3d.hooks.onSharpen = (f, done) => { if (walkState) return; if (view === '3d' && !measuring) $('#hint').textContent = done ? 'Drag to orbit · pinch to zoom · two fingers to pan' : `Sharpening textures… ${Math.round(f * 100)}%`; };
       view3d.hooks.onLoad = (f, ok) => {
-        if (ok === undefined) { if (view === '3d' && !measuring) $('#hint').textContent = `Loading the full model… ${Math.round(f * 100)}%`; return; }
+        if (ok === undefined) { if (view === '3d' && !measuring && (!walkState || walkState === 'loading')) $('#hint').textContent = `Loading the full model… ${Math.round(f * 100)}%`; return; }
         if (ok === false) toast('Could not load the detailed model — showing the simple one', 5000);
         hint();
       };
@@ -170,6 +181,7 @@ async function setView(v, cam) {
     view3d.show(p2.room, view3d.mode, cam);
     syncCamSeg();
   } else {
+    if (walkState) endWalk(false);
     view3d?.hide(); setMeasuring(false); inspector(plan, p2.selected, actions); p2.applyView();
   }
   hint();
@@ -180,6 +192,65 @@ document.querySelectorAll('#cam-seg button').forEach(b => b.onclick = () => {
   view3d.frame(p2.room, b.dataset.cam);
 });
 function syncCamSeg() { document.querySelectorAll('#cam-seg button').forEach(x => x.classList.toggle('on', x.dataset.cam === view3d.mode)); }
+
+// ─── walkthrough (owner, 17 Dec 2026): draw a route on the plan, then walk it at eye level in 3D ───
+const WALK_KEY = 'duncaster.design.walk';
+let walkDrawing = false, walkState = null, startingWalk = false;
+function setWalkDrawing(on) {
+  walkDrawing = on;
+  $('#walk-btn').classList.toggle('on', on);
+  if (on) {
+    if (view !== '2d') setView('2d');
+    if (p2.measuring) setMeasuring2d(false);
+    if (sel.value) chooseRoom('');                                  // a route runs room to room: the whole floor
+    p2.setWalking(true);
+    if (!p2.walkRaw) try { const raw = JSON.parse(localStorage.getItem(WALK_KEY) || 'null'); if (Array.isArray(raw)) p2.setWalkRaw(raw); } catch (e) { /* none */ }
+  } else p2.setWalking(false);
+  for (const id of ['#add-btn', '#finish-btn', '#measure2d-btn']) $(id).hidden = on || (id === '#add-btn' && !p2.room);
+  if (!on) dimsToggle(); else { $('#dims-toggle').hidden = true; $('#dims-clear').hidden = true; }
+  $('#walk-go').hidden = !on; $('#walk-cancel').hidden = !on; $('#walk-clear').hidden = !on || !p2.walkRaw;
+  $('#walk-go').disabled = !p2.walkRoute;
+  hint();
+}
+async function startWalk() {
+  const route = p2.walkRoute; if (!route) return;
+  startingWalk = true;
+  await setView('3d', 'keep');
+  startingWalk = false;
+  if (measuring) setMeasuring(false);
+  $('#dock3d').hidden = true; $('#dockwalk').hidden = false; window.__fovUI?.open(false);
+  walkSpeed(1, false);
+  view3d.startWalk(route, {
+    onProgress: f => ($('#walk-bar').style.width = `${(f * 100).toFixed(1)}%`),
+    onState: st => {
+      walkState = st;
+      $('#walk-pause').textContent = st === 'paused' ? 'Walk on' : st === 'done' ? 'Walk again' : 'Pause';
+      $('#walk-pause').classList.toggle('on', st === 'paused');
+      hint();
+    },
+  });
+  if (!view3d.stats().detailed) { walkState = 'loading'; hint(); view3d.ready.then(() => { if (walkState === 'loading') { walkState = 'walking'; hint(); } }); }
+}
+function endWalk(back = true) {
+  walkState = null; view3d?.stopWalk();
+  $('#dockwalk').hidden = true; $('#dock3d').hidden = view !== '3d';
+  if (back) { setView('2d').then(() => setWalkDrawing(true)); }
+}
+const SPEEDS = [1, 1.6, 0.6];
+let speedAt = 0;
+function walkSpeed(x, step = true) {
+  speedAt = step ? (speedAt + 1) % SPEEDS.length : SPEEDS.indexOf(x);
+  const v = SPEEDS[speedAt];
+  $('#walk-speed').textContent = v === 1 ? 'Speed 1×' : v > 1 ? 'Faster' : 'Slower';
+  view3d?.setWalkSpeed(v);
+}
+$('#walk-btn').onclick = () => setWalkDrawing(!walkDrawing);
+$('#walk-cancel').onclick = () => setWalkDrawing(false);
+$('#walk-clear').onclick = () => p2.setWalkRaw(null);
+$('#walk-go').onclick = () => startWalk();
+$('#walk-pause').onclick = () => { if (walkState === 'done') startWalk(); else if (walkState !== 'loading') view3d.pauseWalk(); };
+$('#walk-speed').onclick = () => walkSpeed(null);
+$('#walk-exit').onclick = () => endWalk(true);
 
 // ─── saved views: a spot in a room (2D pan / zoom, or the 3D camera), shared on every device ───
 let views = [];
@@ -273,6 +344,8 @@ $('#photo-btn').onclick = async () => {
 // keyboard (computer)
 addEventListener('keydown', e => {
   if (e.target.closest('input, textarea, select')) return;
+  if (walkState && e.key === ' ') { e.preventDefault(); $('#walk-pause').click(); return; }
+  if (walkState && e.key === 'Escape') { endWalk(true); return; }
   if (e.key === 'Escape') { closeModal(); p2.select(null); if (p2.measuring) setMeasuring2d(false); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); doSave(); return; }
@@ -298,4 +371,4 @@ $('#furn-btn').onclick = () => furnitureOverview(state.scheme, plan, roomAt);
 // offline + instant repeat visits: the service worker keeps the versioned 3D assets (design-sw.js)
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('design-sw.js', { scope: './design' }).catch(() => {});
 // smoke test hook (tools/smoke_test.mjs): ?smoke exposes the 3D view's numbers
-if (new URLSearchParams(location.search).has('smoke')) window.__design = { setView, get view3d() { return view3d; }, state };
+if (new URLSearchParams(location.search).has('smoke')) window.__design = { setView, get view3d() { return view3d; }, state, p2, setWalkDrawing, startWalk };

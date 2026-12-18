@@ -173,6 +173,106 @@ export function createView3d(host, plan) {
     flyTo(pos, tgt, animate);
   }
 
+  // ─── walkthrough (owner, 17 Dec 2026): along a route drawn on the plan, at eye level, at an easy stroll ───
+  // route: plan [x, y] ft, evenly spaced (walk.js).  The walker eases in and out, slows for turns, and turns its head a
+  // little ahead of the path; tap to pause and look around.
+  const EYE = 5.4, PACE = 2.6, LOOK = 4.5;
+  let walk = null;
+  function walkAt(w, s) {
+    s = Math.max(0, Math.min(w.L, s));
+    let lo = 0, hi = w.S.length - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (w.S[m] <= s) lo = m; else hi = m; }
+    const a = w.P[lo], b = w.P[hi], k = (s - w.S[lo]) / ((w.S[hi] - w.S[lo]) || 1);
+    return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  }
+  function walkDir(w, s) {
+    const p = walkAt(w, s), q = walkAt(w, s + LOOK);
+    let dx = q[0] - p[0], dy = q[1] - p[1];
+    if (Math.hypot(dx, dy) < 1) { const r = walkAt(w, w.L - 1.5), e = walkAt(w, w.L); dx = e[0] - r[0]; dy = e[1] - r[1]; }
+    return Math.atan2(dy, dx);
+  }
+  const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return d; };
+  function walkPose(w) {
+    const [x, y] = walkAt(w, w.s), cy = Math.cos(w.yaw), sy = Math.sin(w.yaw);
+    return { pos: T(x, y, EYE), tgt: T(x + cy * LOOK, y + sy * LOOK, EYE - 0.4) };
+  }
+  // the doors on the way stand open for the walk: whatever sits wholly inside a doorway the route goes through is hidden
+  let openedDoors = [];
+  function openDoors(route) {
+    shutDoors();
+    if (!detailed) return;
+    const boxes = [];
+    for (const o of plan.openings) {
+      if (o.kind !== 'door' || o.z0 > 0.1 || /cabinet/.test(o.name)) continue;
+      const vert = Math.abs(o.x1 - o.x0) < 0.01, c = vert ? o.x0 : o.y0, lo = vert ? Math.min(o.y0, o.y1) : Math.min(o.x0, o.x1), hi = vert ? Math.max(o.y0, o.y1) : Math.max(o.x0, o.x1);
+      const crosses = route.some((p, i) => i && ((vert ? route[i - 1][0] - c : route[i - 1][1] - c) < 0) !== ((vert ? p[0] - c : p[1] - c) < 0) &&
+        (vert ? p[1] : p[0]) > lo - 0.5 && (vert ? p[1] : p[0]) < hi + 0.5);
+      if (!crosses) continue;
+      const b = vert ? { x0: c - 0.75, x1: c + 0.75, y0: lo - 0.35, y1: hi + 0.35 } : { x0: lo - 0.35, x1: hi + 0.35, y0: c - 0.75, y1: c + 0.75 };
+      boxes.push(new THREE.Box3(new THREE.Vector3(b.x0, -0.2, -b.y1), new THREE.Vector3(b.x1, (o.z1 || 8) + 0.4, -b.y0)));
+    }
+    if (!boxes.length) return;
+    detailed.root.updateMatrixWorld(true);
+    const bb = new THREE.Box3();
+    detailed.root.traverse(m => {
+      if (!m.isMesh || !m.visible) return;
+      bb.setFromObject(m);
+      if (boxes.some(b => b.containsBox(bb))) { m.visible = false; openedDoors.push(m); }
+    });
+  }
+  function shutDoors() { for (const m of openedDoors) m.visible = true; openedDoors = []; dirty = true; }
+  function startWalk(route, h = {}) {
+    if (!route || route.length < 2) return;
+    openDoors(route); if (!detailed) ready.then(ok => { if (ok && walk?.P === route) openDoors(route); });
+    const S = [0]; for (let i = 1; i < route.length; i++) S.push(S[i - 1] + Math.hypot(route[i][0] - route[i - 1][0], route[i][1] - route[i - 1][1]));
+    const fov0 = walk ? walk.fov0 : camera.fov;
+    walk = { P: route, S, L: S.at(-1), s: 0, v: 0, speed: walk?.speed || 1, paused: false, done: false, hold: 0.9, blend: 0, t: 0, h, fov0 };
+    // a wider lens for walking, most of all on a phone held upright, where the usual one sees a slot
+    camera.fov = Math.max(fov0, camera.aspect < 1 ? 74 : 60); camera.updateProjectionMatrix();
+    walk.yaw = walkDir(walk, 0);
+    // arriving, the walker turns to take in the room it ends in
+    const [ex, ey] = route.at(-1), er = roomAt(plan, ex, ey);
+    if (er) { const big = er.rects.reduce((a, q) => ((q[2] - q[0]) * (q[3] - q[1]) > (a[2] - a[0]) * (a[3] - a[1]) ? q : a));
+      const cx = (big[0] + big[2]) / 2, cy = (big[1] + big[3]) / 2; if (Math.hypot(cx - ex, cy - ey) > 2.5) walk.endYaw = Math.atan2(cy - ey, cx - ex); }
+    if (!detailed) { walk.hold = Infinity; const w = walk; ready.then(() => { if (walk === w) w.hold = 1.2; }); }   // set off once the model is in
+    if (measuring) { measuring = false; clearMeasures(); }
+    setMode('eye'); controls.enabled = false; anim = null;
+    const p = walkPose(walk); camera.position.copy(p.pos); controls.target.copy(p.tgt); camera.lookAt(p.tgt);
+    dirty = true; h.onState?.('walking'); h.onProgress?.(0);
+  }
+  function walkStep(now) {
+    const w = walk, dt = w.t ? Math.min(0.05, (now - w.t) / 1000) : 0; w.t = now;
+    if (w.paused || w.done) return;
+    if (w.hold > 0) w.hold -= dt;
+    else {
+      // slower through turns: how far the heading swings over the next few feet
+      const turn = Math.abs(angDiff(walkDir(w, w.s + 2.5), walkDir(w, w.s)));
+      let want = PACE * w.speed * (1 - 0.45 * Math.min(1, turn / 1.1));
+      want = Math.min(want, Math.sqrt(2 * 1.3 * Math.max(0, w.L - w.s)) + 0.12);      // ease to a stop at the end
+      w.v += (want - w.v) * (1 - Math.exp(-dt / 0.6));
+      w.s = Math.min(w.L, w.s + w.v * dt);
+    }
+    let aim = walkDir(w, w.s);
+    if (w.endYaw !== undefined) { const k = Math.min(1, Math.max(0, (w.s - (w.L - 5)) / 5)), e = k * k * (3 - 2 * k); aim += angDiff(w.endYaw, aim) * e; }
+    w.yaw += angDiff(aim, w.yaw) * (1 - Math.exp(-dt / (w.s >= w.L - 0.02 ? 0.7 : 0.45)));
+    const p = walkPose(w);
+    if (w.blend > 0) {                                     // back from looking around: glide onto the path again
+      w.blend = Math.max(0, w.blend - dt / 0.7); const e = w.blend * w.blend;
+      p.pos.lerp(w.from.pos, e); p.tgt.lerp(w.from.tgt, e);
+    }
+    camera.position.copy(p.pos); controls.target.copy(p.tgt); camera.lookAt(p.tgt);
+    w.h.onProgress?.(w.s / w.L);
+    if (w.s >= w.L - 0.02 && w.v < 0.2 && Math.abs(angDiff(aim, w.yaw)) < 0.02) { w.done = true; controls.enabled = true; w.h.onState?.('done'); }
+  }
+  function pauseWalk(on) {
+    const w = walk; if (!w || w.done) return;
+    on = on ?? !w.paused; if (on === w.paused) return;
+    w.paused = on; controls.enabled = on;
+    if (!on) { w.from = { pos: camera.position.clone(), tgt: controls.target.clone() }; w.blend = 1; w.t = 0; }
+    w.h.onState?.(on ? 'paused' : 'walking'); dirty = true;
+  }
+  function stopWalk() { if (!walk) return; camera.fov = walk.fov0; camera.updateProjectionMatrix(); walk = null; shutDoors(); controls.enabled = true; dirty = true; }
+
   // ─── measure: tap two points ───
   let measuring = false, first = null, dot = null;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -216,6 +316,7 @@ export function createView3d(host, plan) {
   renderer.domElement.addEventListener('pointerdown', e => (down = [e.clientX, e.clientY]));
   renderer.domElement.addEventListener('pointerup', e => {
     if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
+    if (walk && !walk.done) { pauseWalk(); return; }
     if (!measuring) { tapThing(e); return; }
     const p = pick(e); if (!p) return;
     const d = new THREE.Mesh(dotGeo, dotMat); d.position.copy(p); d.renderOrder = 10; meas.add(d);
@@ -261,6 +362,8 @@ export function createView3d(host, plan) {
     if (!running) return;
     requestAnimationFrame(tick);
     if (anim) anim(now);
+    if (walk && !walk.done && !walk.paused) { walkStep(now); renderer.render(scene, camera); labels.render(scene, camera); dirty = false; return; }
+    if (walk && walk.paused) walk.t = 0;
     controls.update();
     // owner, 15 Dec 2026: zooming never stalls against the orbit centre; once the camera is close to it the centre
     // is carried on ahead, so a zoom keeps moving the camera forward, through walls if need be
@@ -272,6 +375,7 @@ export function createView3d(host, plan) {
   buildHouse(); buildFurniture();
 
   // swap the quick box house for the full model when it arrives
+  let readyRes; const ready = new Promise(r => (readyRes = r));
   loadDetailed({ clip, renderer, plan, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
     detailed = d;
     house.visible = false; ceilings.visible = false; ground.position.y = -0.05;
@@ -290,17 +394,20 @@ export function createView3d(host, plan) {
     // live light for what isn't baked (frames, rails, trees, furniture): soft room reflections + a warm sun
     scene.environmentIntensity = 0.8;
     hemi.intensity = 0.7; sun.intensity = 1.6; fill.intensity = 0.2;
-    hooks.onLoad?.(1, true); dirty = true;
+    hooks.onLoad?.(1, true); dirty = true; readyRes(true);
     captureEnv();
     d.upgrade(f => hooks.onSharpen?.(f)).then(() => { upgraded = true; captureEnv(); hooks.onSharpen?.(1, true); })
       .catch(e => console.warn('full-size textures', e));
-  }).catch(e => { console.error(e); hooks.onLoad?.(1, false); });
+  }).catch(e => { console.error(e); hooks.onLoad?.(1, false); readyRes(false); });
 
   return {
     hooks,
-    show(r, m, cam) { running = true; size(); if (cam) setCam(cam, false); else frame(r, m ?? mode, false); requestAnimationFrame(tick); },
+    show(r, m, cam) { running = true; size(); if (cam === 'keep') { /* the walk places the camera */ } else if (cam) setCam(cam, false); else frame(r, m ?? mode, false); requestAnimationFrame(tick); },
     getCam, setCam, setFov, get fov() { return camera.fov; },
-    hide() { running = false; },
+    hide() { running = false; stopWalk(); },
+    ready, startWalk, pauseWalk, stopWalk,
+    get scene() { return scene; },
+    setWalkSpeed(x) { if (walk) walk.speed = x; }, get walking() { return walk ? (walk.done ? 'done' : walk.paused ? 'paused' : 'walking') : null; },
     frame, rebuildHouse: buildHouse, rebuildFurniture: buildFurniture,
     setMeasuring(on) { measuring = on; if (!on && dot) { meas.remove(dot); first = null; dot = null; } dirty = true; },
     clearMeasures, get mode() { return mode; }, snapshot,

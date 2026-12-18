@@ -979,6 +979,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         lgG.scale.setScalar(FT); lgG.userData.veranda = true; root.add(lgG); }
       // owner, 14 Dec 2026: the front door, from the owner's photo - arched white oak with a 12-lite glazed head (js/design/frontdoor.js)
       const fd = buildFrontDoor(clip, { oakMap: oakM.map }); fd.scale.setScalar(FT); fd.userData.veranda = true; root.add(fd);
+      fd.name = 'FrontDoor'; fd.userData.ownDraw = true;     // its own draws, so a walkthrough can stand it open (view3d.js)
     }
     { // owner, 14 Dec 2026: the pantry's sink under the window - out go the run's painted top and the sink plate
       const inRun = c => c.x > 31.45 && c.x < 33.65 && c.z > -48.7 && c.z < -42.85 && c.y > 2.88 && c.y < 2.96;
@@ -1135,7 +1136,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   }
   // the hand-built groups (veranda, pool, stair, decor...): their parts merge too, one draw per look - parts differing
   // only in flat colour share a draw with the colour carried per vertex
-  { const built = root.children.filter(c => c.userData.veranda), into = new THREE.Group();
+  { const built = root.children.filter(c => c.userData.veranda && !c.userData.ownDraw), into = new THREE.Group();
     into.name = 'BuiltMerged'; into.scale.setScalar(FT); into.userData.veranda = true; root.add(into); compactGroup(built, into); }
   // empty groups left behind
   const empty = []; root.traverse(o => { if (!o.isMesh && o !== root && !o.children.length && !keep.has(o)) empty.push(o); });
