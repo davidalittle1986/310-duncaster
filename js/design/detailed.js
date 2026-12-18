@@ -23,6 +23,7 @@ import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
 const FT = 0.3048;
+const CEILING_WHITE = '#efede9';                        // the ceilings' flat white, shown as is (not tone-mapped, which greys it)
 const PANTRY_TINT = [0.98, 1.02, 1.06];
 const MODEL_TILE_FT = 5.2 / FT;                     // the floor layers' UVs repeat every 5.2 m (export_glb FLOOR_TILE)
 const AVALON_RUN = new Set(['hall1', 'powder', 'mud']), AVALON_TONE = '#e6e1d8';   // the stone run into the game room
@@ -1014,6 +1015,10 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   const roof = [];
   root.traverse(o => { if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling|Veranda_Ceiling|Veranda_Roof|Floor2_Structure|Porte_Cochere)$/.test(o.name)) roof.push(o); });
   const showRoof = on => roof.forEach(o => (o.visible = on));
+  // owner, 17 Dec 2026: the ceilings plain white, with no seams - the bake's mottling and its page edges read as
+  // stained, jointed boards at eye level. One flat white, unlit and not tone-mapped, so every ceiling plane is the same clean white.
+  const ceilingWhite = new THREE.MeshBasicMaterial({ name: 'CeilingWhite', color: CEILING_WHITE, toneMapped: false, side: THREE.DoubleSide, clippingPlanes: [clip] });
+  for (const o of roof) if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling)$/.test(o.name)) o.traverse(m => { if (m.isMesh) m.material = ceilingWhite; });
 
   // ─── fewer draw calls: static meshes sharing a material merge, per 20 ft cell so culling and picking stay quick ───
   const keep = new Set();                              // things that switch on and off, or are drawn their own way
