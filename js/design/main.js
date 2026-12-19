@@ -1,6 +1,7 @@
 // 310 Duncaster — interior design planner: 2D plan <-> 3D room view, schemes saved to the repo.
 import { createPlan } from './plan2d.js';
 import { islandPlanOverride } from './island_dims.js';
+import { garageBayPlanOverride } from './garagebay_dims.js';
 import { asset } from './assets.js';
 import { roomAt } from './geom.js';
 import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme, uid,
@@ -10,7 +11,7 @@ import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeMo
 const $ = s => document.querySelector(s);
 document.addEventListener('gesturestart', e => e.preventDefault());
 
-const plan = islandPlanOverride(await (await fetch(asset('data/design/ground.json'))).json());
+const plan = garageBayPlanOverride(islandPlanOverride(await (await fetch(asset('data/design/ground.json'))).json()));
 const svg = $('#plan');
 let view3d = null, view = '2d';
 

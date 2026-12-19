@@ -22,6 +22,7 @@ export const V = {
 "data/design/floors/tile_light.jpg": "c9c6c19d68",
 "data/design/floors/walnut.jpg": "09710dfd9e",
 "data/design/frame_art.jpg": "b1b119d346",
+"data/design/garage_walnut.jpg": "f2bd4adc2e",
 "data/design/ground.json": "fc6c276f1e",
 "data/design/pantry_marble.jpg": "717056e933",
 "data/design/pippa_fabric.jpg": "c7edd0865a",

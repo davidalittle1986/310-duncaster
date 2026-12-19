@@ -14,7 +14,7 @@ import { state } from './store.js';
 import { loadDetailed } from './detailed.js';
 
 const BUILTIN = { paint: '#efebe3', bluegrey: '#6f7f8c', oak: '#b88c5e', plaster: '#ebe5da', stone: '#f0eee9', steel: '#a8adb1',
-  tread: '#b88c5e', firebox: '#1e1c1a' };
+  tread: '#b88c5e', firebox: '#1e1c1a', darkpaint: '#555556' };
 const EXTERIOR = '#e6e1d7';
 const CUT = 11;                                                 // overview: roof off, walls cut at 11'-0"
 

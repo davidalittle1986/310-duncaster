@@ -19,6 +19,7 @@ import { buildFrontDoor } from './frontdoor.js';
 import { buildNookDecor } from './nook.js';
 import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN, triplanar } from './island.js';
 import { buildPantrySink } from './sinks.js';
+import { buildGarageBay } from './garagebay.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -80,6 +81,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   let pmb = null;   // owner, 14 Dec 2026: the pantry's grey marble with white veins (tools/make_pantry_marble.py), 2 ft to a repeat
   const pantryMarble = () => { if (!pmb) { pmb = texLoader.load(asset(BASE + 'pantry_marble.jpg'), () => redraw?.()); pmb.colorSpace = THREE.SRGBColorSpace;
     pmb.wrapS = pmb.wrapT = THREE.RepeatWrapping; pmb.anisotropy = 8; } return pmb; };
+  let gwn = null;   // owner, 19 Dec 2026: the garage cabinets' walnut niche lining, the owner's veneer from the site photo (tools/make_garage_walnut.py)
+  const garageWalnut = () => { if (!gwn) { gwn = texLoader.load(asset(BASE + 'garage_walnut.jpg'), () => redraw?.()); gwn.colorSpace = THREE.SRGBColorSpace;
+    gwn.anisotropy = 8; } return gwn; };
   const tajTex = () => { if (!taj) { taj = texLoader.load(asset(BASE + 'taj_mahal.jpg'), () => redraw?.()); taj.flipY = false;
     taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.RepeatWrapping; taj.anisotropy = 8; } return taj; };   // the owner's slab photo, seamless (tools/make_taj_mahal.py)
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
@@ -1014,6 +1018,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
   { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
   { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
+  // owner, 19 Dec 2026: the garage's third bay closed off - a wall with a pair of doors and an 8 ft cabinet either side
+  // (js/design/garagebay.js); the doors keep their own draws, so a walkthrough can stand them open
+  { const { built, doors } = buildGarageBay(clip, { walnutMap: garageWalnut() });
+    built.scale.setScalar(FT); built.userData.veranda = true; root.add(built);
+    doors.scale.setScalar(FT); doors.userData.veranda = true; doors.userData.ownDraw = true; root.add(doors); }
   // owner, 14 Dec 2026: the model's reeded fringe under the kitchen and great room base cabinets read as odd vertical
   // slats. It goes, and each run gets a clean arched apron between square feet, flush with the old front
   reviseAprons(root, [
