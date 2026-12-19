@@ -20,6 +20,7 @@ import { buildNookDecor } from './nook.js';
 import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN, triplanar } from './island.js';
 import { buildPantrySink } from './sinks.js';
 import { buildGarageBay } from './garagebay.js';
+import { buildOutdoorKitchen } from './outdoorkitchen.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -84,6 +85,11 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   let gwn = null;   // owner, 19 Dec 2026: the garage cabinets' walnut niche lining, the owner's veneer from the site photo (tools/make_garage_walnut.py)
   const garageWalnut = () => { if (!gwn) { gwn = texLoader.load(asset(BASE + 'garage_walnut.jpg'), () => redraw?.()); gwn.colorSpace = THREE.SRGBColorSpace;
     gwn.anisotropy = 8; } return gwn; };
+  let oqz = null, pbr = null, pbn = null;   // owner, 19 Dec 2026: the outdoor kitchen's quartzite top and painted brick (tools/make_outdoor_quartzite.py, make_painted_brick.py)
+  const outdoorQuartzite = () => { if (!oqz) { oqz = texLoader.load(asset(BASE + 'outdoor_quartzite.jpg'), () => redraw?.()); oqz.colorSpace = THREE.SRGBColorSpace;
+    oqz.anisotropy = 8; } return oqz; };
+  const paintedBrick = normal => { if (normal) { if (!pbn) { pbn = texLoader.load(asset(BASE + 'painted_brick_n.jpg'), () => redraw?.()); pbn.wrapS = pbn.wrapT = THREE.RepeatWrapping; pbn.anisotropy = 8; } return pbn; }
+    if (!pbr) { pbr = texLoader.load(asset(BASE + 'painted_brick.jpg'), () => redraw?.()); pbr.colorSpace = THREE.SRGBColorSpace; pbr.wrapS = pbr.wrapT = THREE.RepeatWrapping; pbr.anisotropy = 8; } return pbr; };
   const tajTex = () => { if (!taj) { taj = texLoader.load(asset(BASE + 'taj_mahal.jpg'), () => redraw?.()); taj.flipY = false;
     taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.RepeatWrapping; taj.anisotropy = 8; } return taj; };   // the owner's slab photo, seamless (tools/make_taj_mahal.py)
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
@@ -584,6 +590,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const bb = new THREE.Box3().setFromObject(vf);
     root.getObjectByName('Veranda_Firebox')?.removeFromParent(); vf.visible = false;
     const fp = verandaFireplace(bb, clip, artTex()); fp.scale.setScalar(FT); fp.userData.veranda = true; root.add(fp);
+    // owner, 19 Dec 2026: an outdoor kitchen in the opening between the house's corner pier and the column (js/design/outdoorkitchen.js)
+    const vfl = root.getObjectByName('Veranda_Floor');
+    if (vfl) { const fb = new THREE.Box3().setFromObject(vfl);
+      // the veranda's corner pier stands 1.64 ft out from the house wall at this end: the counter runs from its side
+      const ok = buildOutdoorKitchen(clip, { xFace: 2.0, xBack: fb.min.x + 0.06, zHouse: fb.max.z - 1.64, zFire: bb.max.z,
+        quartzMap: outdoorQuartzite(), brickMap: paintedBrick(), brickNormal: paintedBrick(true) });
+      ok.scale.setScalar(FT); ok.userData.veranda = true; root.add(ok); }
   }
   // pool's raised wall (renderings V8, owner 13 Dec 2026): 24 in high, stacked-stone face, white cap, curved down at
   // both ends to the coping where the water ends, four bronze cannon scuppers arcing into the pool
