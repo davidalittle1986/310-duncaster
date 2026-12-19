@@ -7,6 +7,7 @@ export const BAY = {
   XW: 55.786, XE: 68.188,      // the bay's west (game room wall) and east (exterior wall) faces, as built in the model
   YS: 63.42, YN: 63.816,       // the new wall's garage (south) and bay (north) faces: 2x4 studs, 5/8 in board each side
   YB: 74.992,                  // the bay's back wall (the rear exterior wall's inside face)
+  YJ: 60.278,                  // the garage's wall jogs out to the bay's west wall here: an outside corner at XW
   H: 10.0,                     // the garage ceiling
   CW: 3.0, CD: 2.0, CH: 8.0,   // the cabinets: 36 in wide, 24 in deep, 8 ft tall
   DW: 32 / 12, DH: 8.0,        // each door leaf 2'-8" x 8'-0", 1/2 in off the floor

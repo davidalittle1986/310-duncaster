@@ -16,7 +16,9 @@ import { BAY, bayOpening } from './garagebay_dims.js';
 // the cabinets, casing and doors: a deep neutral grey matched by eye to the photo, taken a little cool because the
 // scene's warm light warms it (as the pantry's paint)
 export const GARAGE_GREY = '#4b4d50';
-const WALL_WHITE = '#d9d7d3';    // the new wall: unlit and not tone mapped, so it comes out the baked garage walls' white
+// the new wall: unlit and not tone mapped, in the garage walls' paint as it renders there (owner, 19 Dec 2026: the garage
+// and the workroom painted the cabinets' grey through); the workroom side a shade darker, as its own walls are
+const WALL_PAINT = '#5a5856', WORKROOM_SHADE = 0.86;
 const IN = 1 / 12;
 // the casing, outer edge to the opening: [in from the outer edge, out from the wall] in inches, material to the right
 const CASING = [[0, 0], [0, 0.95], [0.08, 1.05], [0.7, 1.05], [0.78, 0.98], [0.86, 0.87], [0.97, 0.79], [1.1, 0.74], [1.25, 0.72],
@@ -55,7 +57,7 @@ function sweep(path, n, W, prof) {
 }
 
 export function buildGarageBay(clip, { walnutMap } = {}) {
-  const { XW, XE, YS, YN, YB, H, CW, CD, DW, DH } = BAY, { XL, XR, HJ } = bayOpening(), cp = { clippingPlanes: [clip] };
+  const { XW, XE, YS, YN, YB, YJ, H, CW, CD, DW, DH } = BAY, { XL, XR, HJ } = bayOpening(), cp = { clippingPlanes: [clip] };
   const T = 0.75 * IN, YF = YS - CD, YFF = YF + T, REC = 0.3 * IN, REV = 3 / 16 * IN, GAP = 1 / 8 * IN;
   const yLN = YN - IN / 16, yLS = yLN - 1.75 * IN;                  // the leaves, swinging north: their bay and garage faces
   const P = [], WALL = [], WAL = [], LED = [], D = [], BR = [];        // paint, wall, walnut, the niche lights; door paint, bronze
@@ -80,8 +82,11 @@ export function buildGarageBay(clip, { walnutMap } = {}) {
   const seg = (w, h) => [Math.max(2, Math.ceil(w / 0.5)), Math.max(2, Math.ceil(h / 0.5)), 1];
   B(XW, xl, YS, YN, 0, H, WALL, seg(xl - XW, H)); B(xr, XE, YS, YN, 0, H, WALL, seg(XE - xr, H)); B(xl, xr, YS, YN, zt, H, WALL, seg(xr - xl, H - zt));
   // the bay's back wall: one of the bake's two triangles across the whole rear wall took the game room's blue-grey,
-  // so the bay's part of it is faced over in the new wall's white, just proud of it
+  // so the bay's part of it is faced over in the new wall's paint, just proud of it
   { const g = new THREE.PlaneGeometry(XE - XW, H, ...seg(XE - XW, H).slice(0, 2)); g.translate((XW + XE) / 2, H / 2, -(YB - 0.01)); WALL.push(g); }
+  // the outside corner where the garage wall jogs out to the bay: the two painted faces leave a hairline of the white
+  // plaster under them there, so a 1/4 in cap of paint covers the arris
+  B(XW - 0.02, XW + 0.004, YJ - 0.004, YJ + 0.02, 0, H, WALL);
   // jambs through the wall, and the stops the leaves close against
   B(XL - T, XL, YS, YN, 0, HJ + T, P); B(XR, XR + T, YS, YN, 0, HJ + T, P); B(XL, XR, YS, YN, HJ, HJ + T, P);
   { const sy = yLS - 1.375 * IN, so = 0.375 * IN;
@@ -160,8 +165,8 @@ export function buildGarageBay(clip, { walnutMap } = {}) {
   const paint = new THREE.MeshStandardMaterial({ color: new THREE.Color(GARAGE_GREY).multiplyScalar(0.8), roughness: 0.6, ...cp });
   const add = (grp, g, m, name) => { const o = new THREE.Mesh(g, m); o.name = name; o.castShadow = o.receiveShadow = true; grp.add(o); return o; };
   add(built, clean(P), paint, 'GarageBayPaint');
-  add(built, shade(clean(WALL), (x, z) => { const a = 1 - 0.08 * Math.exp(-(H - z) / 0.6) - 0.12 * Math.exp(-(x - XW) / 0.8) - 0.12 * Math.exp(-(XE - x) / 0.8) - 0.08 * Math.exp(-z / 0.35);
-    return [a, a, a]; }), new THREE.MeshBasicMaterial({ color: WALL_WHITE, vertexColors: true, toneMapped: false, ...cp }), 'GarageBayWall');
+  add(built, shade(clean(WALL), (x, z, y) => { const a = (y > (YS + YN) / 2 ? WORKROOM_SHADE : 1) * (1 - 0.08 * Math.exp(-(H - z) / 0.6) - 0.12 * Math.exp(-(x - XW) / 0.8) - 0.12 * Math.exp(-(XE - x) / 0.8) - 0.08 * Math.exp(-z / 0.35));
+    return [a, a, a]; }), new THREE.MeshBasicMaterial({ color: WALL_PAINT, vertexColors: true, toneMapped: false, ...cp }), 'GarageBayWall');
   // the niche light: brightest high on the back and sides, the head in its own shade, each face darker into its corners
   const NZ0 = 43 * IN, NZ1 = 76.25 * IN, NYB = YS - 0.5 * IN, e = 1e-3;
   add(built, shade(clean(WAL, true), (x, z, y) => {
