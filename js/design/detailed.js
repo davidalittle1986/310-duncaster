@@ -666,6 +666,29 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         const lo = k => Math.min(...q.map(p => p[k])), hi = k => Math.max(...q.map(p => p[k]));   // any sheet across the bowl
         if (!(hi('x') > 26.4 && lo('x') < 28.5 && hi('z') > -42.1 && lo('z') < -40.85 && lo('y') > 2.15 && hi('y') < 3.0)) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
       if (keep.length * 3 < idx.length * 3) { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(gm.attributes)) ng.setAttribute(n, at); ng.setIndex(keep); o.geometry = ng; } } }
+  // owner, 19 Dec 2026: from above, the tops of the kitchen's tall cabinets (sink wall and range wall, ~10 ft 10 in, just
+  // under the ceiling) read black - the bake saw no light in the gap under the ceiling. Those up-facing faces come out
+  // of the baked meshes and take the cream unbaked, at the level the lit fronts show
+  { root.updateMatrixWorld(true); const runs = [], v = new THREE.Vector3(), n = new THREE.Vector3(), topMats = new Map();
+    root.traverse(o => { if (o.isMesh && /^Kitchen_(SinkWall|RangeWall)/.test(o.name) && !Array.isArray(o.material)
+      && /^fin_cream(__|$)/.test(o.material.name)) runs.push(o); });
+    for (const o of runs) {
+      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal;
+      const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), top = [], rest = [];
+      for (let t = 0; t < P.count; t += 3) { let up = true;
+        for (let k = 0; k < 3 && up; k++) { v.fromBufferAttribute(P, t + k).applyMatrix4(o.matrixWorld);
+          if (N) n.fromBufferAttribute(N, t + k).applyMatrix3(nm).normalize(); up = v.y > 10.3 && (!N || n.y > 0.9); }
+        (up ? top : rest).push(t); }
+      if (!top.length) continue;
+      const pick = list => { const ng = new THREE.BufferGeometry();
+        for (const [k, at] of Object.entries(g.attributes)) { const w = at.itemSize, arr = new at.array.constructor(list.length * 3 * w);
+          list.forEach((t, j) => arr.set(at.array.subarray(t * w, (t + 3) * w), j * 3 * w)); ng.setAttribute(k, new THREE.BufferAttribute(arr, w, at.normalized)); }
+        return ng; };
+      o.geometry = pick(rest);
+      const m = topMats.get(o.material) || (() => { const mm = o.material.clone(); mm.lightMap = null; mm.color.setRGB(0.93, 0.88, 0.8); /* warmed toward the oak fronts */ topMats.set(o.material, mm); return mm; })();
+      const cap = new THREE.Mesh(pick(top), m); cap.name = o.name + '_Top';
+      cap.position.copy(o.position); cap.quaternion.copy(o.quaternion); cap.scale.copy(o.scale); o.parent.add(cap);
+    } }
   // owner, 15 Dec 2026 (second pass): the apron sink is Taj Mahal, fabricated from the counter stone - the model's own stone
   // box stays (no liner), with a brass drain; and the Taj Mahal runs seamless: every piece of it takes its texture from world
   // position (2 m slab tile), so the veining flows across the counter pieces, over the apron and up the backsplash
