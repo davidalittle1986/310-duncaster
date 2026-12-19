@@ -647,8 +647,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // owner, 18 Dec 2026 (landscaper's plan, front): sod either side of a 4 ft concrete walk that leaves the stoop and swings
   // right to two potted pads at the street; Pringle yews against the house with dwarf yaupons in front and a pyramid holly
   // at each end; 24 in steps on the diagonal in turf under the middle windows with Black Star gravel either side; a
-  // half-moon bed of yaupons and seasonal colour; foxtail ferns and colour under the right wing; the two existing trees
-  // (drawn as live oaks), the drive to the porte-cochere and the gravel strip beside it
+  // half-moon bed of yaupons and seasonal colour; foxtail ferns and colour under the right wing; the drive to the
+  // porte-cochere and the gravel strip beside it (the two existing trees, drawn as live oaks, came out 19 Dec 2026)
   { root.updateMatrixWorld(true); const shell = new THREE.Box3();          // the lot's ground opens over the pool shell, as the page's does
     root.traverse(o => { if (o.isMesh && /^PoolPebble/.test(o.material?.name || '')) shell.expandByObject(o); });
     const poolHole = shell.isEmpty() ? null : [shell.min.x + 0.3, shell.min.z + 0.3, shell.max.x - 0.3, shell.max.z - 0.3];
@@ -1841,55 +1841,18 @@ function frontLandscape(clip, site = {}) {
     ...ferns.map(([x, z]) => [x, z, 1.0, 0.3]), ...pots.map(([x, z]) => [x, z, 0.95, 0.35])];
   const aoAt = (x, z) => { let s = 1; for (const [px, pz, pr, k] of ao) { const d = Math.hypot(x - px, z - pz) / (pr * 1.35); if (d < 1) s -= k * (1 - d) ** 1.4; } return Math.max(0.5, s); };
 
-  // ── the two existing trees, drawn as live oaks raised over the walk: a clean trunk to a crown just above the overview's
-  // 11 ft cut (so the cutaway shows only the trunks, cut and capped), five limbs leaving it at staggered heights, each
-  // with two climbing branches, and two dozen overlapping clouds of leaf sprays filled right through ──
-  const shade = [];
-  for (const t of [{ x: 21.25, z: 22.0, a0: 0.4, seed: 11 }, { x: 31.35, z: 18.9, a0: 1.15, seed: 23 }]) {
-    const rr = rand(t.seed), x = t.x, z = t.z, BARK = [0.86, 0.83, 0.8], la = t.a0 + 2.4, FY = 11.9 + rr() * 0.3, tips = [];
-    const F = [x + Math.cos(la) * 0.55, FY, z + Math.sin(la) * 0.55], dx = F[0] - x, dz = F[2] - z, F2 = [F[0] + 0.15, FY + 1.5, F[2] - 0.1];
-    taper(B.bark, [[x, -0.1, z], [x + dx * 0.15, 4, z + dz * 0.15], [x + dx * 0.55, 8.5, z + dz * 0.55], F, F2], 18, 0.56, 0.3, BARK);
-    { const k = (10.97 - 8.5) / (FY - 8.5), cap = new THREE.CircleGeometry(0.33, 18);   // the cut face, seen only from above
-      cap.rotateX(-Math.PI / 2); cap.translate(x + dx * (0.55 + 0.45 * k), 10.97, z + dz * (0.55 + 0.45 * k)); pushGeo(B.bark, colorize(cap, () => [1.5, 1.3, 1.0])); }
-    for (let k = 0; k < 6; k++) { const a = k * 1.0472 + rr() * 0.5, ca = Math.cos(a), sa = Math.sin(a), L = 0.7 + rr() * 0.35;   // root flare
-      taper(B.bark, [[x + ca * 0.3, 0.9, z + sa * 0.3], [x + ca * 0.62, 0.22, z + sa * 0.62], [x + ca * (0.3 + L), -0.06, z + sa * (0.3 + L)]], 8, 0.24, 0.04, BARK); }
-    for (let k = 0; k < 5; k++) {
-      const a = t.a0 + k * 1.2566 + (rr() - 0.5) * 0.5, ca = Math.cos(a), sa = Math.sin(a), D = 7 + rr() * 3, rise = 1.3 + rr() * 2.6, h = [0.1, 0.75, 0.3, 1.0, 0.5][k];
-      const S = [F[0] + (F2[0] - F[0]) * h, FY - 0.15 + 1.4 * h, F[2] + (F2[2] - F[2]) * h];      // where it leaves the trunk
-      const wob = (rr() - 0.5) * 2.6, dip = (rr() - 0.3) * 0.9;                                    // no limb runs dead straight
-      const P = s => { const w = Math.sin(s * Math.PI) * wob;                                       // climbs, then levels out
-        return [S[0] + ca * D * s - sa * w, S[1] + rise * (1 - (1 - s) * (1 - s)) - Math.sin(s * Math.PI) * dip * s, S[2] + sa * D * s + ca * w]; };
-      taper(B.bark, [S, P(0.33), P(0.66), P(1)], 10, 0.3 - 0.08 * h, 0.05, BARK);
-      tips.push([...P(1), 2.7 + rr() * 0.6]);
-      for (const [s, side] of [[0.4, 1], [0.68, -1]]) {
-        const b0 = P(s), ab = a + side * (0.55 + rr() * 0.5), Lb = 2.6 + rr() * 2.4, up = 2.4 + rr() * 2.6;
-        const bE = [b0[0] + Math.cos(ab) * Lb, b0[1] + up, b0[2] + Math.sin(ab) * Lb];
-        taper(B.bark, [b0, [(b0[0] + bE[0]) / 2, b0[1] + up * 0.62, (b0[2] + bE[2]) / 2], bE], 7, 0.13, 0.03, BARK);
-        tips.push([...bE, 2.5 + rr() * 0.6]);
-      }
-    }
-    const top = [F2[0] + 0.9, FY + 6.6, F2[2] - 0.6];
-    taper(B.bark, [F2, [F2[0] + 0.35, FY + 4, F2[2] - 0.2], top], 8, 0.22, 0.05, BARK);
-    tips.push([top[0], top[1] + 0.8, top[2], 3.2]);
-    for (let k = 0; k < 8; k++) { const a = t.a0 + 0.63 + k * 0.785 + (rr() - 0.5) * 0.4, d = 2.2 + rr() * 3.3;   // filling between and over the limbs
-      tips.push([F[0] + Math.cos(a) * d, FY + 2.8 + rr() * 4.2, F[2] + Math.sin(a) * d, 2.6 + rr() * 0.6]); }
-    let sx = 0, sz = 0;
-    for (const [tx, ty, tz, R] of tips) {      // every leaf stays above 11.3 ft, so the cut never slices the canopy
-      const RY = R * 0.74, cy = Math.max(ty + R * 0.3, 11.3 + RY * 0.72 + 1.1), hf = 0.8 + 0.25 * Math.min(1, Math.max(0, (cy - 13) / 8));
-      sx += tx; sz += tz;
-      sprayHead(B.leaf, tx, cy, tz, R, RY, R, 350, 1.0, 1.5, -0.65, [9, 10], [0.8 * hf, 0.88 * hf, 0.76 * hf], 0.55);
-    }
-    shade.push([sx / tips.length + 1.2, sz / tips.length - 1.6, 13.5]);      // its shade, nudged away from the sun
-  }
-  const shadeAt = (x, z) => { let s = 1; for (const [cx, cz, R] of shade) { const d = Math.hypot(x - cx, z - cz) / R; if (d < 1) s -= 0.28 * (1 - d * d) ** 1.3; } return s; };
+  // owner, 19 Dec 2026: the two existing trees in the lawn either side of the walk taken out, and their shade on the
+  // ground with them. Their leaves were the first 170,924 draws from the yard's random stream; skipping those keeps
+  // everything planted after them exactly as it was
+  for (let k = 0; k < 170924; k++) r();
 
   // ── ground: sod, mulched beds, gravel, the stepping-stone panel ──
   const sod = v => { const x = v[0], z = v[2], n = Math.sin(x * 0.31 + z * 0.17) * 0.5 + Math.sin(x * 0.13 - z * 0.29 + 1.7) * 0.5 + Math.sin((x + z) * 0.71 + 0.4) * 0.25 + Math.sin(x * 1.37 - z * 1.11 + 2.2) * 0.12;
-    const f = (0.97 + n * 0.085 + 0.035 * Math.sin(z * Math.PI / 3)) * shadeAt(x, z); return [f * (0.98 + n * 0.03), f, f * 0.94]; };   // soft patches, mowing stripes
+    const f = 0.97 + n * 0.085 + 0.035 * Math.sin(z * Math.PI / 3); return [f * (0.98 + n * 0.03), f, f * 0.94]; };   // soft patches, mowing stripes
   fill(B.turf, lawnW, YL, 1, sod, uv4); fill(B.turf, lawnE, YL, 1, sod, uv4);
-  const mulchC = v => { const f = aoAt(v[0], v[2]) * shadeAt(v[0], v[2]) * (0.96 + 0.05 * Math.sin(v[0] * 2.1 + v[2] * 1.3)); return [f, f, f]; };
+  const mulchC = v => { const f = aoAt(v[0], v[2]) * (0.96 + 0.05 * Math.sin(v[0] * 2.1 + v[2] * 1.3)); return [f, f, f]; };
   for (const P of [bedL, bedR, ell]) fill(B.mulch, P, YM, 0.5, mulchC, uv4);
-  const gravC = v => { const f = shadeAt(v[0], v[2]) * (0.95 + 0.06 * Math.sin(v[0] * 0.8 - v[2] * 1.7)); return [f, f, f]; };
+  const gravC = v => { const f = 0.95 + 0.06 * Math.sin(v[0] * 0.8 - v[2] * 1.7); return [f, f, f]; };
   for (const P of [gravL, gravR, strip]) fill(B.gravel, P, YM, 1.5, gravC, uv3);
   // 24 in steps on the diagonal in turf under the middle windows (the pool yard's lattice), each stone its own tone
   fill(B.turf, panel, 0.0, 2, [1, 1, 1], uv4);
@@ -1906,7 +1869,7 @@ function frontLandscape(clip, site = {}) {
   edgeRun([[28.15, 5.8], [28.15, 0.45], [40.65, 0.45], [40.65, 5.8]]); edgeRun([[23.36, 3.0], [28.15, 3.0]]); edgeRun([[40.65, 3.0], zAt(3.0)]); edgeRun([[72.6, -21.8], [72.6, SC]]);
 
   // ── paving: the landing, the walk in tooled panels, the pads at the street, and the drive with its apron ──
-  const concrete = (k, dim = 1) => v => { const f = (0.93 + 0.05 * Math.sin(k * 7.13 + 1.1)) * shadeAt(v[0], v[2]) * dim; return [0.87 * f, 0.86 * f, 0.83 * f]; };
+  const concrete = (k, dim = 1) => () => { const f = (0.93 + 0.05 * Math.sin(k * 7.13 + 1.1)) * dim; return [0.87 * f, 0.86 * f, 0.83 * f]; };
   slab(B.stone, [[17.16, 0.69], [23.36, 0.69], [23.36, 3.0], [17.16, 3.0]], YP, YB, 0.035, concrete(0));
   { const total = arc[arc.length - 1], nP = Math.max(1, Math.round(total / 4.2)), cuts = [0];
     for (let k = 1; k < nP; k++) { const s = total * k / nP; let best = 0; arc.forEach((a, i) => { if (Math.abs(a - s) < Math.abs(arc[best] - s)) best = i; }); cuts.push(best); }
@@ -2236,7 +2199,7 @@ function frontLandscape(clip, site = {}) {
 
 // the front yard's new planting on one 1024 px atlas of 4 x 4 tiles, so all of it draws at once: 0-1 Pringle yew,
 // 2-3 dwarf yaupon, 4-5 foxtail fern plumes (base at the bottom), 6 white, 7 pink and 8 mixed annual colour,
-// 9-10 live oak, 11 trailing ivy (hanging from the top), 12 a spike for the pots
+// 9-10 oak leaves (drawn for the live oaks, now the climbing rose's), 11 trailing ivy (hanging from the top), 12 a spike for the pots
 function foliageAtlas() {
   const S = 1024, T = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
   const tile = (i, seed, draw) => { c.save(); c.translate((i % 4) * T, Math.floor(i / 4) * T); c.beginPath(); c.rect(5, 5, T - 10, T - 10); c.clip(); draw(rand(seed)); c.restore(); };
