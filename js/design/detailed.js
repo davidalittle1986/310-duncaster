@@ -634,12 +634,14 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // back, right and house sides; nine tree-form hollies stand in an L along the back and left fences with nine Sunshine
   // Ligustrum between them, in a mulched bed; star jasmine is wired to the rest of the back fence. The pleached row, the
   // model's boxwoods and flowers, its bed and its lawn strips all go.
+  // owner, 19 Dec 2026 (the full lot, from the architect's site plan): the model's fence stood about 4 ft inside the lot -
+  // it goes, and new cedar fences run on the true property lines (frontLandscape), its board texture kept
+  let fenceMap = null;
   {
     const meshesOf = o => { const a = []; o?.traverse(m => m.isMesh && a.push(m)); return a; };
     for (const n of ['Yard_Plants', 'Yard_Bed', 'Yard_Turf']) for (const m of meshesOf(root.getObjectByName(n))) m.visible = false;
-    // the fence's baked light carried the old shrubs' shadows: it is lit live instead, so the new planting shades it
-    for (const m of meshesOf(root.getObjectByName('Yard_Fence'))) { if (Array.isArray(m.material)) continue; const o = m.material;
-      m.material = new THREE.MeshStandardMaterial({ name: o.name, map: o.map, color: '#e8e3dc', roughness: 0.9, clippingPlanes: o.clippingPlanes }); m.receiveShadow = true; }
+    for (const m of meshesOf(root.getObjectByName('Yard_Fence'))) if (!Array.isArray(m.material) && m.material.map) { fenceMap = m.material.map; break; }
+    root.getObjectByName('Yard_Fence')?.removeFromParent();
     const g = poolLandscape(clip); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g);
   }
   // owner, 18 Dec 2026 (landscaper's plan, front): sod either side of a 4 ft concrete walk that leaves the stoop and swings
@@ -647,7 +649,10 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // at each end; 24 in steps on the diagonal in turf under the middle windows with Black Star gravel either side; a
   // half-moon bed of yaupons and seasonal colour; foxtail ferns and colour under the right wing; the two existing trees
   // (drawn as live oaks), the drive to the porte-cochere and the gravel strip beside it
-  { const g = frontLandscape(clip); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
+  { root.updateMatrixWorld(true); const shell = new THREE.Box3();          // the lot's ground opens over the pool shell, as the page's does
+    root.traverse(o => { if (o.isMesh && /^PoolPebble/.test(o.material?.name || '')) shell.expandByObject(o); });
+    const poolHole = shell.isEmpty() ? null : [shell.min.x + 0.3, shell.min.z + 0.3, shell.max.x - 0.3, shell.max.z - 0.3];
+    const g = frontLandscape(clip, { fenceMap, poolHole }); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
   // the kitchen's apron sink (x 26.32-28.61, floor at y 2.33): the model's dark shadow sheet over the bowl comes out
   { const sw = root.getObjectByName('Kitchen_SinkWall'), hit = []; root.updateMatrixWorld(true);   // the model's dark sheet over the bowl goes
     sw?.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^fin_shadow/.test(o.material.name)) hit.push(o); });
@@ -1513,9 +1518,13 @@ const yardTex = new Map(), sharedTex = (k, make) => yardTex.get(k) || yardTex.se
 // the yard round the pool in world feet (landscaper's plan, 17 Dec 2026)
 function poolLandscape(clip) {
   const g = new THREE.Group(), cp = { clippingPlanes: [clip] }, r = rand(1717);
-  const XL = -1.2, XR = 30.95, ZB = -85.7, ZH = -56.6;            // fences' inner faces, the veranda's edge
+  // owner, 19 Dec 2026: the fences now stand on the true lot lines (frontLandscape), ~4 ft further out to the left and back.
+  // The beds move out with them and keep their depth; the steps keep hugging the pool, with plain turf between. Behind the
+  // game room the turf runs on to the fence that closes off the rear-right yard (landscaper's plan)
+  const XL = -5.0, XR = 30.95, ZB = -89.52, ZH = -56.6;           // fences' inner faces, the game room's side, the veranda's edge
+  const XD = 45.85, ZG = -75.7;                                    // the fence dividing off the rear-right yard, the game room's back
   const PX0 = 5, PX1 = 26.2, PZ0 = -77, PZ1 = -60.8;               // the pool's shell, coping included
-  const BX = 22.4, BZ = -81.6, LX = 3.8, LZ = -62.4;               // the bed: back run to x BX, out to z BZ; left run to x LX, down to z LZ
+  const BX = 22.4, BZ = ZB + 4.1, LX = XL + 5, LZ = -62.4, RB = -81.6;   // the bed: back run to x BX, out to z BZ; left run to x LX, down to z LZ; the steps from z RB
   const TY = 0.112, MY = 0.15;
   const add = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; g.add(m); return m; };
   const flat = (rects, y, tile) => { const pos = [], uv = [], nor = [];
@@ -1524,7 +1533,7 @@ function poolLandscape(clip) {
     q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); return q; };
   // artificial turf everywhere but the pool and the bed
   const tt = sharedTex('turf', turfTex);
-  add(flat([[BX, ZB, XR, BZ], [LX, BZ, XR, PZ0], [PX1, PZ0, XR, PZ1], [LX, PZ0, PX0, PZ1], [XL, LZ, LX, PZ1], [XL, PZ1, XR, ZH]], TY, 4),
+  add(flat([[BX, ZB, XD, BZ], [LX, BZ, XR, PZ0], [XR, BZ, XD, ZG], [PX1, PZ0, XR, PZ1], [LX, PZ0, PX0, PZ1], [XL, LZ, LX, PZ1], [XL, PZ1, XR, ZH]], TY, 4),
     new THREE.MeshStandardMaterial({ map: tt, bumpMap: tt, bumpScale: 1.5, roughness: 0.92, ...cp }), false);
   // the bed: shredded hardwood mulch with a steel edge where it meets the turf
   add(flat([[XL, ZB, BX, BZ], [XL, BZ, LX, LZ]], MY, 4), new THREE.MeshStandardMaterial({ map: sharedTex('mulch', mulchTex), roughness: 1, ...cp }), false);
@@ -1534,7 +1543,7 @@ function poolLandscape(clip) {
 
   // ── the steps: 24 in squares on the diagonal, ~3 in of turf between, one lattice for all three runs, cut at the edges ──
   const M = 0.25, H = 20.6 / 13, X0 = 28.575, Z0 = -79.3, HD = Math.SQRT2;   // lattice step H (rows land on each run's centre line)
-  const runs = [[LX + M, BZ + M, XR - M, PZ0 - M], [PX1 + M, PZ0 - M, XR - M, PZ1 + M], [LX + M, PZ1 + M, XR - M, ZH - M]];
+  const runs = [[LX + M, RB + M, XR - M, PZ0 - M], [PX1 + M, PZ0 - M, XR - M, PZ1 + M], [LX + M, PZ1 + M, XR - M, ZH - M]];
   const seams = [PZ0 - M, PZ1 + M];
   const clipRect = (poly, [x0, z0, x1, z1]) => { let P = poly;
     for (const [k, v, s] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) { const out = [];
@@ -1550,7 +1559,7 @@ function poolLandscape(clip) {
     if (fnm.dot(pv.set(...out)) < 0) [b, c] = [c, b]; fnm.normalize(); if (fnm.dot(pv) < 0) fnm.negate();
     for (const p of [a, b, c]) { sp.push(...p); sn.push(fnm.x, fnm.y, fnm.z); su.push(p[0] / 3, -p[2] / 3); sc.push(...col); } };
   for (let a = Math.floor((LX - X0) / H) - 1; a <= Math.ceil((XR - X0) / H) + 1; a++)
-    for (let b = Math.floor((BZ - Z0) / H) - 1; b <= Math.ceil((ZH - Z0) / H) + 1; b++) {
+    for (let b = Math.floor((RB - Z0) / H) - 1; b <= Math.ceil((ZH - Z0) / H) + 1; b++) {
       if ((a + b) & 1) continue;
       const cx = X0 + a * H, cz = Z0 + b * H, d = HD;              // half-diagonal of a 2 ft square
       const dia = [[cx + d, cz], [cx, cz + d], [cx - d, cz], [cx, cz - d]];
@@ -1595,7 +1604,9 @@ function poolLandscape(clip) {
       const e = 0.94 + r() * 0.16; q.translate(cx + qd.x * RX * e, cy + qd.y * RY * e, cz + qd.z * RZ * e); list.push(q.toNonIndexed()); } };
   // tree-form holly (30 gal): a clear trunk to ~4'-6", one dense, rounded head
   const hc = [], hs = [], bark = [];
-  const hollies = [[0.6, -83.75], [5.3, -83.75], [10.0, -83.75], [14.7, -83.75], [19.4, -83.75], [0.75, -79.05], [0.75, -74.35], [0.75, -69.65], [0.75, -64.95]];
+  const hollies = [];                                              // an L, 1.95 ft off the fences: five along the back, four down the left
+  for (let k = 0; k < 5; k++) hollies.push([XL + 1.8 + (19.4 - XL - 1.8) * k / 4, ZB + 1.95]);
+  for (let k = 1; k < 5; k++) hollies.push([XL + 1.95, ZB + 1.95 + (-64.95 - ZB - 1.95) * k / 4]);
   hollies.forEach(([x, z], i) => {
     const s = 0.94 + r() * 0.12, RX = 1.8 * s, RY = 1.85 * s, RZ = 1.8 * s, top = 4.5 + (r() - 0.5) * 0.3, cy = top + RY * 0.82;
     const lean = (r() - 0.5) * 0.12, tx = x + lean;
@@ -1611,32 +1622,31 @@ function poolLandscape(clip) {
   add(mergeGeometries(hs), new THREE.MeshStandardMaterial({ map: sharedTex('holly', () => sprayTexOf(6161, 'holly')), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.45, ...cp }));
   // Sunshine Ligustrum (3 gal): low golden mounds between the trees
   const lc = [], ls = [];
-  for (const [x, z] of [[2.95, -82.55], [7.65, -82.55], [12.35, -82.55], [17.05, -82.55], [21.3, -82.55], [2.75, -81.0], [2.75, -76.7], [2.75, -72.0], [2.75, -67.3]]) {
+  const ligs = [...[0, 1, 2, 3].map(k => [(hollies[k][0] + hollies[k + 1][0]) / 2, ZB + 3.15]), [21.3, ZB + 3.15],
+    ...[0, 5, 6, 7].map(k => [XL + 3.95, (hollies[k][1] + hollies[k === 0 ? 5 : k + 1][1]) / 2])];
+  for (const [x, z] of ligs) {
     const s = 0.9 + r() * 0.2, RX = 0.78 * s, RY = 0.62 * s, cy = MY + RY * 0.8;
     lc.push(lumpy(x, cy, z, RX, RY, RX, 0.08, x + z)); sprayOn(ls, x, cy, z, RX * 0.97, RY * 0.97, RX * 0.97, 420, 0.24, 0.4, -0.3); }
   add(mergeGeometries(lc), new THREE.MeshStandardMaterial({ map: lt.map, bumpMap: lt.bump, bumpScale: 3, color: '#7f7a34', roughness: 0.7, ...cp }));
   add(mergeGeometries(ls), new THREE.MeshStandardMaterial({ map: sprayTexOf(7272, 'ligustrum'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.7, ...cp }));
-  // star jasmine (7 x 3 gal) trained on galvanised wires across the back fence from the hollies to the right fence
-  const js = [], FZ = ZB + 0.02, J0 = BX + 0.3, J1 = XR - 0.1;
-  for (const y of [1.25, 2.5, 3.75, 5.0]) { const w = new THREE.CylinderGeometry(0.012, 0.012, J1 - J0, 5); w.rotateZ(Math.PI / 2); w.translate((J0 + J1) / 2, y, FZ + 0.1); metal.push(w);
-    for (let x = J0 + 0.1; x < J1; x += 2.6) { const eb = new THREE.CylinderGeometry(0.02, 0.02, 0.12, 6); eb.rotateX(Math.PI / 2); eb.translate(x, y, FZ + 0.05); metal.push(eb); } }
+  // star jasmine (7 x 3 gal) trained on galvanised wires across the back fence from the hollies to the dividing fence
+  const js = [], FZ = ZB + 0.02, J0 = BX + 0.3, J1 = XD - 0.15;
+  for (const y of [1.25, 2.5, 3.75, 5.0]) { const w = new THREE.CylinderGeometry(0.012, 0.012, J1 - J0, 5); w.rotateZ(Math.PI / 2); w.translate((J0 + J1) / 2, y, FZ + 0.17); metal.push(w);
+    for (let x = J0 + 0.1; x < J1; x += 2.6) { const eb = new THREE.CylinderGeometry(0.02, 0.02, 0.18, 6); eb.rotateX(Math.PI / 2); eb.translate(x, y, FZ + 0.08); metal.push(eb); } }
   for (let p = 0; p < 7; p++) {
     const bx = J0 + (J1 - J0) * (p + 0.5) / 7;
-    for (let st = 0; st < 4; st++) { const a = (st / 3 - 0.5) * 1.6 + (r() - 0.5) * 0.3, top = 3.6 + r() * 1.5, p0 = new THREE.Vector3(bx, MY, FZ + 0.28);
-      const p2 = new THREE.Vector3(bx + Math.sin(a) * 1.4, top, FZ + 0.1), p1 = new THREE.Vector3(bx + Math.sin(a) * 0.4, top * 0.45, FZ + 0.16);
+    for (let st = 0; st < 5; st++) { const a = (st / 4 - 0.5) * 1.8 + (r() - 0.5) * 0.3, top = 3.6 + r() * 1.5, p0 = new THREE.Vector3(bx, MY, FZ + 0.34);
+      const p2 = new THREE.Vector3(bx + Math.sin(a) * 1.9, top, FZ + 0.19), p1 = new THREE.Vector3(bx + Math.sin(a) * 0.5, top * 0.45, FZ + 0.24);
       bark.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 8, 0.022, 4, false).toNonIndexed()); }
-    for (let k = 0; k < 170; k++) {
-      const t = Math.pow(r(), 0.8), y = MY + 0.2 + t * 5.0, half = 0.35 + Math.min(1, t * 1.6) * 0.95, x = bx + (r() * 2 - 1) * half;
+    for (let k = 0; k < 250; k++) {                                // seven plants now spread over 23 ft of fence
+      const t = Math.pow(r(), 0.8), y = MY + 0.2 + t * 5.0, half = 0.45 + Math.min(1, t * 1.6) * 1.3, x = bx + (r() * 2 - 1) * half;
       if (x < J0 - 0.2 || x > J1) continue;
       const sz = 0.34 + r() * 0.22, q = new THREE.PlaneGeometry(sz, sz);
       q.rotateZ(r() * Math.PI * 2); q.rotateX((r() - 0.5) * 0.9); q.rotateY((r() - 0.5) * 1.0);
-      q.translate(x, y, FZ + 0.08 + r() * 0.26 * (1 - t * 0.5)); js.push(q.toNonIndexed()); }
+      q.translate(x, y, FZ + 0.16 + r() * 0.26 * (1 - t * 0.5)); js.push(q.toNonIndexed()); }
   }
   add(mergeGeometries(js), new THREE.MeshStandardMaterial({ map: sprayTexOf(8383, 'jasmine'), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.5, ...cp }));
   add(mergeGeometries(bark), new THREE.MeshStandardMaterial({ map: sharedTex('bark', barkTex), roughness: 0.95, ...cp }));
-  // cedar posts closing the back corners, where the fence runs left a gap the old shrubs hid
-  const posts = [[XL - 0.1, ZB - 0.15], [XR + 0.12, ZB - 0.15]].map(([x, z]) => { const b = new THREE.BoxGeometry(0.42, 6.2, 0.42).toNonIndexed(); b.translate(x, 3.1, z); return b; });
-  add(mergeGeometries(posts), new THREE.MeshStandardMaterial({ color: '#b08660', roughness: 0.9, ...cp }));
   add(mergeGeometries(metal.map(q => q.index ? q.toNonIndexed() : q)), new THREE.MeshStandardMaterial({ color: '#4f5254', metalness: 0.6, roughness: 0.45, ...cp }));
   return g;
 }
@@ -1658,9 +1668,14 @@ function inPoly(P, x, z) { let c = false;
   return c; }
 const linRGB = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };   // vertex colours are linear, like material colours
 
-function frontLandscape(clip) {
+function frontLandscape(clip, site = {}) {
   const g = new THREE.Group(), cp = { clippingPlanes: [clip] }, r = rand(2727);
-  const STREET = 34.27, LOT = -4.6, YL = -0.005, YM = 0.03, YP = 0.03, YB = -0.05, UP = [0, 1, 0];
+  // the yard is laid out in the landscaper's plan's own feet (drawn at about 96% across the lot), then fitted to the survey:
+  // stretched to the curb in front of the house, and to the right lot line beside the drive (toTrue, below)
+  const STREET = 34.27, LOT = -5.35, YL = -0.005, YM = 0.03, YP = 0.03, YB = -0.05, UP = [0, 1, 0];
+  const KZ = (35.73 - 0.13) / (STREET - 0.13), KX = (74.65 - 49) / (72.6 - 49);
+  const toTrue = (x, z) => [x > 49 && z > -21.801 ? 49 + (x - 49) * KX : x, z > 0.13 ? 0.13 + (z - 0.13) * KZ : z];
+  const toPlan = (x, z) => [x > 49 && z > -21.801 ? 49 + (x - 49) / KX : x, z > 0.13 ? 0.13 + (z - 0.13) / KZ : z];
   const tex = { turf: sharedTex('turf', turfTex), mulch: sharedTex('mulch', mulchTex), step: sharedTex('step', stepStoneTex), leaf: sharedTex('leaf', leafTex),
     holly: sharedTex('holly', () => sprayTexOf(6161, 'holly')), bark: sharedTex('bark', barkTex) };
   // made exactly as the pool yard's, so both yards share one draw per material (compactGroup); colour rides on the vertices
@@ -1676,6 +1691,8 @@ function frontLandscape(clip) {
     // the two new looks: every new plant on one atlas, and Black Star gravel
     leaf: new THREE.MeshStandardMaterial({ map: foliageAtlas(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, vertexColors: true, ...cp }),
     gravel: (() => { const t = gravelTex(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.7, vertexColors: true, ...cp }); })(),
+    // the lot's cedar fences, in the model's own fence boards (one texture repeat per 6.56 ft, as its fence had)
+    fence: new THREE.MeshStandardMaterial({ name: 'FenceCedar', map: site.fenceMap || null, color: site.fenceMap ? '#e8e3dc' : '#b08660', roughness: 0.9, vertexColors: true, ...cp }),
   };
   const B = {}; for (const k of Object.keys(mat)) B[k] = { p: [], n: [], u: [], c: [] };
 
@@ -1690,14 +1707,21 @@ function frontLandscape(clip) {
   };
   const uv3 = v => [v[0] / 3, -v[2] / 3], uv4 = v => [v[0] / 4, -v[2] / 4];
   const earcut = P => THREE.ShapeUtils.triangulateShape(P.map(p => new THREE.Vector2(p[0], p[1])), []);
-  const fill = (b, P, y, cell, col, uvs) => {                      // a flat polygon cut into cells, so colour can vary across it
+  const holeOut = (c, h) => { if (!h || c[2] <= h[0] || c[0] >= h[2] || c[3] <= h[1] || c[1] >= h[3]) return [c];   // a cell less a hole
+    const o = [], xa = Math.max(c[0], h[0]), xb = Math.min(c[2], h[2]);
+    if (c[0] < h[0]) o.push([c[0], c[1], h[0], c[3]]); if (c[2] > h[2]) o.push([h[2], c[1], c[2], c[3]]);
+    if (c[1] < h[1]) o.push([xa, c[1], xb, h[1]]); if (c[3] > h[3]) o.push([xa, h[3], xb, c[3]]); return o; };
+  const fillH = (b, P, hf, cell, col, uvs, hole) => {               // a polygon cut into cells, so colour (and height, hf) can vary across it
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (const [x, z] of P) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    for (let i = Math.floor(x0 / cell); i * cell < x1; i++) for (let j = Math.floor(z0 / cell); j * cell < z1; j++) {
-      const Q = clipPolyRect(P, [i * cell, j * cell, (i + 1) * cell, (j + 1) * cell]); if (Q.length < 3 || Math.abs(polyArea2(Q)) < 1e-5) continue;
-      for (const [a, q, c] of earcut(Q)) tri(b, [Q[a][0], y, Q[a][1]], [Q[q][0], y, Q[q][1]], [Q[c][0], y, Q[c][1]], UP, col, uvs);
-    }
+    for (let i = Math.floor(x0 / cell); i * cell < x1; i++) for (let j = Math.floor(z0 / cell); j * cell < z1; j++)
+      for (const cr of holeOut([i * cell, j * cell, (i + 1) * cell, (j + 1) * cell], hole)) {
+        const Q = clipPolyRect(P, cr); if (Q.length < 3 || Math.abs(polyArea2(Q)) < 1e-5) continue;
+        const V = Q.map(([x, z]) => [x, hf(x, z), z]);
+        for (const [a, q, c] of earcut(Q)) tri(b, V[a], V[q], V[c], UP, col, uvs);
+      }
   };
+  const fill = (b, P, y, cell, col, uvs) => fillH(b, P, () => y, cell, col, uvs);   // a flat one
   const slab = (b, P0, top, bot, E, col, uvs = uv3) => {           // a slab with a 45 degree tooled edge all round
     let P = P0.filter((p, i) => { const q = P0[(i + 1) % P0.length]; return Math.hypot(p[0] - q[0], p[1] - q[1]) > 1e-4; });
     if (P.length < 3 || Math.abs(polyArea2(P)) < 0.02) return; if (polyArea2(P) < 0) P = P.slice().reverse();
@@ -1779,22 +1803,35 @@ function frontLandscape(clip) {
     eA.push([p[0] - dz / L * 2, p[1] + dx / L * 2]); eB.push([p[0] + dz / L * 2, p[1] - dx / L * 2]);
     if (i) arc.push(arc[i - 1] + Math.hypot(p[0] - cl[i - 1][0], p[1] - cl[i - 1][1])); });
   // the drive's edge: down the right bed, then the lawn's long curve out to the street (it flares at the apron)
+  // ... into the site plan's curb at the street: up the approach's edge and round its R 5'-9" flare into the straight curb
+  const FLARE = [[60.1, 28.0], [59.95, 30.0], [59.45, 31.9], [58.54, 33.53], [57.35, 34.62], [55.93, 35.36], [54.68, 35.67], [53.82, 35.73]].map(([x, z]) => toPlan(x, z));
   const dw = new THREE.CatmullRomCurve3([[48.9, 0], [49.2, 2.0], [49.55, 3.0], [49.95, 4.4], [50.55, 5.8], [51.58, 8.24], [53.08, 11.24], [54.95, 14.98], [56.83, 18.35],
-    [58.33, 21.72], [58.89, 25.09], [58.7, 27.72], [57.95, 29.96], [56.83, 31.84], [54.95, 33.33], [52.71, STREET]].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal')
-    .getSpacedPoints(160).map(v => [v.x, v.z]);
+    [58.33, 21.72], [58.89, 25.09], ...FLARE].map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal')
+    .getSpacedPoints(200).map(v => [v.x, v.z]);
   const zAt = z => { for (let i = 0; i < dw.length - 1; i++) { const [x0, z0] = dw[i], [x1, z1] = dw[i + 1]; if ((z0 - z) * (z1 - z) <= 0 && z1 !== z0) return [x0 + (x1 - x0) * (z - z0) / (z1 - z0), z]; } return dw[dw.length - 1]; };
   const dwPart = (za, zb) => [zAt(za), ...dw.filter(p => p[1] > za + 1e-3 && p[1] < zb - 1e-3), zAt(zb)];
   const corner = []; for (let i = 0; i <= 8; i++) { const a = Math.PI / 2 * i / 8; corner.push([1.7 - 1.7 * Math.cos(a), 4.3 + 1.7 * Math.sin(a)]); }   // the left bed's round front corner
   const ell = []; for (let i = 0; i <= 64; i++) { const a = Math.PI * i / 64; ell.push([35.01 - 10.2 * Math.cos(a), 5.8 + 6.37 * Math.sin(a)]); }   // the half-moon bed
   const iA6 = cl.findIndex(p => p[1] >= 6.0 - 1e-6), iB6 = iA6;
-  const lawnW = [[LOT, 0.13], [0, 0.13], ...corner, ...eA.slice(iA6), [22.6, 30.3], [22.6, STREET], [LOT, STREET]];
+  const lawnW = [[LOT, -1.0], [-0.05, -1.0], [-0.05, 0.13], [0, 0.13], ...corner, ...eA.slice(iA6), [22.6, 30.3], [22.6, STREET], [LOT, STREET]];   // round to the side gate
   const lawnE = [[22.3, 5.8], ...ell, ...dwPart(5.8, STREET), [30.4, STREET], [30.4, 30.3], ...eB.slice(iB6).reverse()];
   const bedL = [[0, 0.14], [17.16, 0.14], [17.16, 3.0], [18.3, 3.0], [18.3, 6.0], ...corner.slice().reverse()];
   const bedR = [[23.36, -2.2], [40.85, -2.2], [40.85, -6.05], [48.9, -6.05], ...dwPart(0, 3.0), [40.65, 3.0], [40.65, 0.45], [28.15, 0.45], [28.15, 3.0], [23.36, 3.0]];
   const gravL = [[22.3, 3.0], [28.15, 3.0], [28.15, 5.8], [22.3, 5.8]], gravR = [[40.65, 3.0], ...dwPart(3.0, 5.8), [40.65, 5.8]];
   const panel = [[28.15, 0.45], [40.65, 0.45], [40.65, 5.8], [28.15, 5.8]];
-  const strip = [[67.2, -21.8], [72.6, -21.8], [72.6, 15.7]]; for (let i = 0; i <= 16; i++) { const a = Math.PI * i / 16; strip.push([69.9 + 2.7 * Math.cos(a), 15.7 + 2.7 * Math.sin(a)]); }
-  const drive = [[47.9, -38.9], [69.3, -38.9], [69.3, -21.8], [67.2, -21.8], ...strip.slice(3).reverse(), [72.6, STREET], ...dwPart(0, STREET).reverse(), [48.9, -21.0], [47.9, -21.0]];
+  // the gravel strip (the site plan's old drive, out to the right lot line), its round end clear of the approach
+  const SC = 14.77, strip = [[67.2, -21.8], [72.6, -21.8], [72.6, SC]]; for (let i = 0; i <= 16; i++) { const a = Math.PI * i / 16; strip.push([69.9 + 2.7 * Math.cos(a), SC + 2.7 * Math.sin(a)]); }
+  // the approach (site plan): concrete from the drive down to its lip at the gutter - an R 130.7 ft curve into the cul-de-sac -
+  // 3 ft deep; the drive's slabs stop at its top edge, which meets the curb's back at Q. Worked in true feet.
+  const LIP = [149.8, 127.2, 130.7], RIN = LIP[2] + 3, dC = ([x, z]) => Math.hypot(x - LIP[0], z - LIP[1]);
+  const dwT = dw.map(([x, z]) => toTrue(x, z)), iQ = dwT.findIndex(p => dC(p) < RIN);
+  const Q = (() => { const A = dwT[iQ - 1], Bq = dwT[iQ], a = dC(A) - RIN, b = dC(Bq) - RIN, t = a / (a - b); return [A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t]; })();
+  const angOn = (R, x) => Math.atan2(-Math.sqrt(R * R - (x - LIP[0]) ** 2), x - LIP[0]);       // where a lip-centred circle meets the line x
+  const arcPts = (R, t0, t1, n) => Array.from({ length: n + 1 }, (_, i) => { const t = t0 + (t1 - t0) * i / n; return [LIP[0] + R * Math.cos(t), LIP[1] + R * Math.sin(t)]; });
+  const inner = arcPts(RIN, angOn(RIN, 74.65), Math.atan2(Q[1] - LIP[1], Q[0] - LIP[0]), 16);   // from the right lot line round to Q
+  const innerP = inner.map(([x, z]) => toPlan(x, z)), zQp = innerP[innerP.length - 1][1];
+  // (-21.802: the porte-cochere's slab keeps its true width; the stretch beside the drive starts at its front, -21.8)
+  const drive = [[47.9, -38.9], [69.3, -38.9], [69.3, -21.802], [67.2, -21.8], ...strip.slice(3).reverse(), ...innerP, ...dwPart(0, zQp).reverse().slice(1), [48.9, -21.0], [47.9, -21.0]];
   // planting, as drawn
   const yews = [...[5.6, 7.6, 9.6, 11.6, 13.6].map(x => [x, 1.87]), ...[27.65, 29.57, 31.48, 33.4, 35.32, 37.23, 39.15].map(x => [x, -1.0])];
   const yaupons = [...[4.13, 6.64, 9.19, 11.7, 14.13, 16.57].map(x => [x, 4.57]), ...[27.06, 29.68, 32.3, 34.92, 37.54, 40.16, 42.78].map(x => [x, 7.12])];
@@ -1865,8 +1902,8 @@ function frontLandscape(clip) {
   // steel edging wherever bed, gravel or turf meets the sod or each other (paving needs none)
   const edgeRun = pts => { for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 1e-3) continue;
     const bx = new THREE.BoxGeometry(L + 0.02, 0.1, 0.025); bx.rotateY(-Math.atan2(z1 - z0, x1 - x0)); bx.translate((x0 + x1) / 2, 0.015, (z0 + z1) / 2); pushGeo(B.metal, colorize(bx, () => [1, 1, 1])); } };
-  edgeRun([[0, 0.14], ...corner, [18.3, 6.0]]); edgeRun([[22.3, 5.8], [50.55, 5.8]]); edgeRun(ell);
-  edgeRun([[28.15, 5.8], [28.15, 0.45], [40.65, 0.45], [40.65, 5.8]]); edgeRun([[23.36, 3.0], [28.15, 3.0]]); edgeRun([[40.65, 3.0], zAt(3.0)]); edgeRun([[72.6, -21.8], [72.6, 15.7]]);
+  edgeRun([[0, 0.14], ...corner, [18.3, 6.0]]); edgeRun([[22.3, 5.8], zAt(5.8)]); edgeRun(ell);
+  edgeRun([[28.15, 5.8], [28.15, 0.45], [40.65, 0.45], [40.65, 5.8]]); edgeRun([[23.36, 3.0], [28.15, 3.0]]); edgeRun([[40.65, 3.0], zAt(3.0)]); edgeRun([[72.6, -21.8], [72.6, SC]]);
 
   // ── paving: the landing, the walk in tooled panels, the pads at the street, and the drive with its apron ──
   const concrete = (k, dim = 1) => v => { const f = (0.93 + 0.05 * Math.sin(k * 7.13 + 1.1)) * shadeAt(v[0], v[2]) * dim; return [0.87 * f, 0.86 * f, 0.83 * f]; };
@@ -1876,10 +1913,11 @@ function frontLandscape(clip) {
     cuts.push(cl.length - 1);
     for (let k = 0; k < cuts.length - 1; k++) slab(B.stone, eA.slice(cuts[k], cuts[k + 1] + 1).concat(eB.slice(cuts[k], cuts[k + 1] + 1).reverse()), YP, YB, 0.035, concrete(k + 1)); }
   [[22.6, 24.5], [24.5, 28.5], [28.5, 30.4]].forEach(([x0, x1], k) => slab(B.stone, [[x0, 30.3], [x1, 30.3], [x1, STREET], [x0, STREET]], YP, YB, 0.035, concrete(k + 20)));
-  { const cells = []; const rowsA = [-38.9, -30.0, -21.4, -11.0, -1.0, 9.0, 19.0], colsA = [47.0, 58.05, 70.0], rowsB = [19.0, 27.0, STREET + 0.01], colsB = [50.0, 58.05, 65.3, 73.0];
+  { const cells = []; const rowsA = [-38.9, -30.0, -21.802, -21.8, -11.0, -1.0, 9.0, 19.0], colsA = [47.0, 58.05, 70.0, 75.0], rowsB = [19.0, 27.0, STREET + 0.01], colsB = [50.0, 58.05, 65.3, 73.0];
     for (const [rows, cols] of [[rowsA, colsA], [rowsB, colsB]]) for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < cols.length - 1; j++) cells.push([cols[j], rows[i], cols[j + 1], rows[i + 1]]);
     cells.forEach((c, k) => { const P = clipPolyRect(drive, c); if (P.length < 3 || Math.abs(polyArea2(P)) / 2 < 0.3) return;
-      slab(B.stone, P, YP, YB, 0.04, concrete(k + 40, c[3] <= -21.0 ? 0.62 : 0.97)); }); }   // shaded under the porte-cochere's roof
+      slab(B.stone, P, YP, YB, 0.04, concrete(k + 40, c[3] <= -21.0 ? 0.62 : 0.97)); });    // shaded under the porte-cochere's roof
+    fill(B.stone, drive.filter(p => p[1] > -21.9), YB + 0.015, 4, [0.78, 0.77, 0.74], uv3); }   // a bed under the slabs, for their tight corners
 
   // ── planting ──
   // Pringle yew (3 gal): dense upright ovals of narrow dark leaves, against the house
@@ -1944,6 +1982,250 @@ function frontLandscape(clip) {
       for (let i = 0; i <= 4; i++) { const t = i / 4, rad = 0.74 + 0.12 * Math.sin(t * 1.6); pts.push(new THREE.Vector3(x + ca * rad, top + 0.18 - t * Ld, z + sa * rad)); }
       ribbon(B.leaf, pts.reverse(), 0.12, 11, false, [1, 1, 1], new THREE.Vector3(ca, 0, sa)); }
   }
+
+
+  // ════ the rest of the lot (owner, 19 Dec 2026): the architect's site plan for the lot, the curb and the approach; the
+  // landscaper's plan for the side yards and the rear-right yard. All of the above was laid out in the plan's feet: fit it to
+  // the survey, then build on in true feet ════
+  for (const k of Object.keys(B)) { const p = B[k].p, n = B[k].n;
+    for (let i = 0; i < p.length; i += 3) { const x = p[i], z = p[i + 2], sx = x > 49 && z > -21.801, sz = z > 0.13; if (!sx && !sz) continue;
+      if (sx) { p[i] = 49 + (x - 49) * KX; n[i] /= KX; } if (sz) { p[i + 2] = 0.13 + (z - 0.13) * KZ; n[i + 2] /= KZ; }
+      const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; } }
+
+  // ── more helpers: boxes on a run, frustums, plain-coloured solids (one texel of the stone), rods and pipes ──
+  const quad = (b, A, Bq, C, D, out, col, uvs) => { tri(b, A, Bq, C, out, col, uvs); tri(b, A, C, D, out, col, uvs); };
+  const runBox = (b, O, d, s, a0, a1, w0, w1, y0, y1, col, uvs, under = false) => {     // a along d, w across toward s
+    const P = (a, w, y) => [O[0] + d[0] * a + s[0] * w, y, O[1] + d[1] * a + s[1] * w], nS = [s[0], 0, s[1]], nD = [d[0], 0, d[1]];
+    if (under) quad(b, P(a0, w0, y0), P(a1, w0, y0), P(a1, w1, y0), P(a0, w1, y0), [0, -1, 0], col, uvs);
+    quad(b, P(a0, w1, y0), P(a1, w1, y0), P(a1, w1, y1), P(a0, w1, y1), nS, col, uvs);
+    quad(b, P(a0, w0, y0), P(a1, w0, y0), P(a1, w0, y1), P(a0, w0, y1), [-nS[0], 0, -nS[2]], col, uvs);
+    quad(b, P(a0, w0, y1), P(a1, w0, y1), P(a1, w1, y1), P(a0, w1, y1), UP, col, uvs);
+    quad(b, P(a0, w0, y0), P(a0, w1, y0), P(a0, w1, y1), P(a0, w0, y1), [-nD[0], 0, -nD[2]], col, uvs);
+    quad(b, P(a1, w0, y0), P(a1, w1, y0), P(a1, w1, y1), P(a1, w0, y1), nD, col, uvs); };
+  const flatUV = () => [0.5, 0.5];
+  const abox = (b, x0, x1, y0, y1, z0, z1, col, uvs = flatUV, under = false) => runBox(b, [0, 0], [1, 0], [0, 1], x0, x1, z0, z1, y0, y1, col, uvs, under);
+  const fbox = (b, cx, cz, ax, az, bx, bz, y0, y1, col, uvs = flatUV) => {    // a frustum: ax by az at its foot, bx by bz on top
+    const lo = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cx + i * ax / 2, y0, cz + j * az / 2]);
+    const hi = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [cx + i * bx / 2, y1, cz + j * bz / 2]);
+    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quad(b, lo[i], lo[j], hi[j], hi[i], [(lo[i][0] + lo[j][0]) / 2 - cx, 0, (lo[i][2] + lo[j][2]) / 2 - cz], col, uvs); }
+    quad(b, hi[0], hi[1], hi[2], hi[3], UP, col, uvs); };
+  const plain = (b, geo, col) => { const q = colorize(geo, typeof col === 'function' ? col : () => col), U = q.attributes.uv;
+    for (let i = 0; i < U.count; i++) U.setXY(i, 0.5, 0.5); pushGeo(b, q); };
+  const cylY = (b, x, z, r0, r1, y0, y1, seg, col) => { const c = new THREE.CylinderGeometry(r1, r0, y1 - y0, seg); c.translate(x, (y0 + y1) / 2, z); plain(b, c, col); };
+  const yv = new THREE.Vector3(0, 1, 0), sv = new THREE.Vector3(), sq = new THREE.Quaternion();
+  const rod = (b, p, q, rad, col, seg = 8) => { sv.set(q[0] - p[0], q[1] - p[1], q[2] - p[2]); const L = sv.length(); if (L < 1e-4) return;
+    const c = new THREE.CylinderGeometry(rad, rad, L, seg); c.applyQuaternion(sq.setFromUnitVectors(yv, sv.normalize()));
+    c.translate((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2); plain(b, c, col); };
+  const pipe = (b, pts, rad, col, seg = 8) => { for (let i = 0; i < pts.length - 1; i++) rod(b, pts[i], pts[i + 1], rad, col, seg);
+    for (let i = 1; i < pts.length - 1; i++) { const s = new THREE.SphereGeometry(rad * 1.12, seg, 5); s.translate(pts[i][0], pts[i][1], pts[i][2]); plain(b, s, col); } };
+  const flatAt = (b, geo, x, y, z, col) => { geo.rotateX(-Math.PI / 2); geo.translate(x, y, z); plain(b, geo, col); };   // a disc or ring, lying flat
+  const edgeAt = (pts, y) => { for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 1e-3) continue;
+    const bx = new THREE.BoxGeometry(L + 0.02, 0.1, 0.025); bx.rotateY(-Math.atan2(z1 - z0, x1 - x0)); bx.translate((x0 + x1) / 2, y, (z0 + z1) / 2); pushGeo(B.metal, colorize(bx, () => [1, 1, 1])); } };
+  const segN = (a, c) => { const dx = c[0] - a[0], dz = c[1] - a[1], L = Math.hypot(dx, dz) || 1; return [-dz / L, dx / L]; };
+  const offsetLine = (P, dist) => P.map((p, i) => {                 // a polyline moved sideways (to (-dz, dx) of its run), mitred
+    const n1 = segN(P[Math.max(0, i - 1)], P[Math.max(1, i)]), n2 = segN(P[Math.min(i, P.length - 2)], P[Math.min(i + 1, P.length - 1)]);
+    let mx = n1[0] + n2[0], mz = n1[1] + n2[1]; const ml = Math.hypot(mx, mz) || 1; mx /= ml; mz /= ml;
+    const k = dist / Math.max(0.5, mx * n1[0] + mz * n1[1]); return [p[0] + mx * k, p[1] + mz * k]; });
+
+  // ── the ground: the lot and its parkway stand as one plinth 6 in above the street (the page's ground), cut and skirted
+  // along the lot lines; under everything, a soil-dark floor that opens over the pool, as the page's ground does ──
+  const STRT = -0.52, CT = 0.05, SOIL = [0.3, 0.27, 0.23], CURB = [0.88, 0.87, 0.84], CON = [0.9, 0.89, 0.86], vUV = v => [(v[0] + v[2]) / 3, -v[1] / 3];
+  const hA = (x, z) => -0.5 + 0.53 * Math.min(1, Math.max(0, (Math.hypot(x - LIP[0], z - LIP[1]) - LIP[2]) / 3));   // the approach: gutter to drive
+  fillH(B.mulch, [[-5.35, -89.87], [74.65, -89.87], ...inner, ...dwT.slice(iQ), [-5.35, 35.73]], () => -0.06, 8, [0.5, 0.47, 0.43], uv4, site.poolHole);
+  const skirt = (pts, out) => { for (let i = 0; i < pts.length - 1; i++) { const [x0, z0, t0] = pts[i], [x1, z1, t1] = pts[i + 1]; if (Math.hypot(x1 - x0, z1 - z0) < 1e-3) continue;
+    quad(B.stone, [x0, STRT, z0], [x1, STRT, z1], [x1, t1, z1], [x0, t0, z0], out, SOIL, vUV); } };
+  skirt([[-5.36, -89.88, 0.15], [-5.36, -62.4, 0.15], [-5.36, -62.4, 0.112], [-5.36, -33.2, 0.112], [-5.36, -33.2, 0.03], [-5.36, -1.35, 0.03], [-5.36, -1.35, 0.0], [-5.36, 35.73, 0.0]], [-1, 0, 0]);
+  skirt([[-5.36, -89.88, 0.15], [22.4, -89.88, 0.15], [22.4, -89.88, 0.112], [46.2, -89.88, 0.112], [46.2, -89.88, 0.0], [74.66, -89.88, 0.0]], [0, 0, -1]);
+  { const zl = LIP[1] - Math.sqrt(LIP[2] ** 2 - (74.65 - LIP[0]) ** 2), z0 = inner[0][1], pts = [[74.66, -89.88, 0.0], [74.66, -75.7, 0.0], [74.66, -75.7, 0.03]];
+    for (let k = 0; k <= 8; k++) { const z = z0 + (zl - z0) * k / 8; pts.push([74.66, z, hA(74.65, z)]); } skirt(pts, [1, 0, 0]); }
+
+  // the curb (site plan): 6 in, its back on the lawn's front line, round the flare and up the drive's edge to the approach's
+  // top, where it dies; a 1'-6" gutter runs in front of it and of the approach's lip
+  const boc = [[-5.35, 35.73], ...dwT.slice(iQ).reverse()];
+  if (Math.hypot(boc[boc.length - 1][0] - Q[0], boc[boc.length - 1][1] - Q[1]) < 0.05) boc[boc.length - 1] = Q; else boc.push(Q);
+  const nC = boc.length, face = offsetLine(boc, 0.45);
+  { const f = face[nC - 1], dd = dC(f); face[nC - 1] = [LIP[0] + (f[0] - LIP[0]) * RIN / dd, LIP[1] + (f[1] - LIP[1]) * RIN / dd]; }
+  let iL = nC - 1; while (iL > 1 && dC(face[iL - 1]) >= LIP[2]) iL--;   // face[iL..] stand on the approach
+  const L0 = (() => { const A = face[iL - 1], Bq = face[iL], a = dC(A) - LIP[2], b = dC(Bq) - LIP[2], t = Math.min(1, Math.max(0, a / (a - b || 1)));
+    return [A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t]; })();
+  const nose = face.map((f, i) => [f[0] + (boc[i][0] - f[0]) * 0.13, f[1] + (boc[i][1] - f[1]) * 0.13]);   // its rounded front edge
+  const yb = i => (i >= iL ? hA(face[i][0], face[i][1]) : -0.5), CF = CURB.map(c => c * 0.9);
+  for (let i = 0; i < nC - 1; i++) { const j = i + 1, o = segN(boc[i], boc[j]), at = (p, y) => [p[0], y, p[1]];
+    quad(B.stone, at(boc[i], CT), at(boc[j], CT), at(nose[j], CT), at(nose[i], CT), UP, CURB, uv3);
+    quad(B.stone, at(nose[i], CT), at(nose[j], CT), at(face[j], CT - 0.06), at(face[i], CT - 0.06), [o[0], 1, o[1]], CURB, uv3);
+    quad(B.stone, at(face[i], CT - 0.06), at(face[j], CT - 0.06), at(face[j], yb(j)), at(face[i], yb(i)), [o[0], 0, o[1]], CF, vUV);
+    quad(B.stone, at(boc[i], CT), at(boc[j], CT), at(boc[j], -0.06), at(boc[i], -0.06), [-o[0], 0, -o[1]], CF, vUV); }
+  for (const [i, y0, out] of [[0, STRT, [-1, 0, 0]], [nC - 1, 0.0, (() => { const o = segN(boc[nC - 1], boc[nC - 2]); return [o[1], 0, -o[0]]; })()]]) {
+    const b0 = boc[i], f0 = face[i], n0 = nose[i];                   // its two ends: at the left lot line, and into the approach
+    quad(B.stone, [b0[0], CT, b0[1]], [f0[0], CT - 0.06, f0[1]], [f0[0], y0, f0[1]], [b0[0], y0, b0[1]], out, CF, vUV);
+    tri(B.stone, [b0[0], CT, b0[1]], [n0[0], CT, n0[1]], [f0[0], CT - 0.06, f0[1]], out, CF, vUV); }
+  const lipArc = arcPts(LIP[2], Math.atan2(L0[1] - LIP[1], L0[0] - LIP[0]), angOn(LIP[2], 74.65), 24);
+  { let iC = 1; while (iC < nC - 1 && dC(face[iC]) >= LIP[2]) iC++;   // the gutter leaves the curb's face where it first meets the lip's line
+    const A = face[iC - 1], Bq = face[iC], a = dC(A) - LIP[2], b = dC(Bq) - LIP[2], t = Math.min(1, Math.max(0, a / (a - b || 1))), C1 = [A[0] + (Bq[0] - A[0]) * t, A[1] + (Bq[1] - A[1]) * t];
+    const gin = [...face.slice(0, iC), ...arcPts(LIP[2], Math.atan2(C1[1] - LIP[1], C1[0] - LIP[0]), angOn(LIP[2], 74.65), 28)];
+    fill(B.stone, clipPolyRect([...gin, ...offsetLine(gin, 1.5).reverse()], [-5.35, -200, 74.65, 200]), -0.5, 2, CURB.map(c => c * 0.92), uv3); }
+  // the approach: from its lip at the gutter up 6 in to the drive, between the curb and the right lot line
+  fillH(B.stone, [...lipArc, ...inner.slice(0, inner.length - 1), face[nC - 1], ...face.slice(iL, nC - 1).reverse()], hA, 1, [0.85, 0.84, 0.81], uv3);
+
+  // ── cedar privacy fences on the lot lines, 6 ft: 4x4 posts just inside the line, rails between them, the boards on their
+  // inner face (the good side to the yard) under a cap; the boards in the model's own fence texture ──
+  const PW = 0.29, FH = 6.0, IN = PW + 0.06;
+  const fenceRun = (O, E, s, gates = []) => {
+    const dx = E[0] - O[0], dz = E[1] - O[1], L = Math.hypot(dx, dz), d = [dx / L, dz / L], rr = rand(Math.round(Math.abs(O[0] * 31 + O[1] * 17 + E[0] * 7 + E[1] * 3)) + 5);
+    const ac = v => [(v[0] - O[0]) * d[0] + (v[2] - O[1]) * d[1], (v[0] - O[0]) * s[0] + (v[2] - O[1]) * s[1]];
+    const uvF = v => [ac(v)[0] / 6.56, 1 - v[1] / 6.56], uvH = v => { const [a, w] = ac(v); return [0.13 + w / 6.56 + v[1] * 0.02, a / 6.56]; };
+    const bx = (a0, a1, w0, w1, y0, y1, col, uv = uvF, under = false) => runBox(B.fence, O, d, s, a0, a1, w0, w1, y0, y1, col, uv, under);
+    const nb = Math.max(1, Math.round(L / 8)); let ps = [];
+    for (let i = 0; i <= nb; i++) ps.push(Math.min(L - PW, Math.max(0, i * L / nb - PW / 2)));
+    for (const [g0, g1] of gates) { ps = ps.filter(a => a + PW < g0 - PW - 0.3 || a > g1 + 0.6); ps.push(g0 - PW, g1); }   // a post either side of a gate
+    ps.sort((a, b) => a - b);
+    const inGate = a => gates.some(([g0, g1]) => a > g0 && a < g1);
+    for (const a of ps) bx(a, a + PW, 0, PW, -0.3, FH, [0.84, 0.82, 0.78]);
+    for (let i = 0; i < ps.length - 1; i++) { const a0 = ps[i] + PW, a1 = ps[i + 1]; if (a1 - a0 < 0.05 || inGate((a0 + a1) / 2)) continue;
+      for (const y of [0.45, 2.85, 5.25]) bx(a0, a1, PW - 0.125, PW, y, y + 0.29, [0.78, 0.76, 0.72], uvH); }
+    // 5.5 in pickets with a hairline between (the old fence's look came from its boards, not its texture), each its own
+    // tone, under a cap; cut around the gates
+    const pickets = (a0, a1, y0, y1) => { const n = Math.max(1, Math.round((a1 - a0) / 0.5)), w = (a1 - a0) / n;
+      for (let k = 0; k < n; k++) { const f = 0.86 + rr() * 0.17; bx(a0 + k * w + 0.018, a0 + (k + 1) * w - 0.018, PW, IN, y0, y1, [f, f * (0.97 + rr() * 0.04), f * (0.94 + rr() * 0.06)]); } };
+    const edges = [0, ...gates.flat(), L].sort((a, b) => a - b);
+    for (let i = 0; i < edges.length - 1; i++) { const a0 = edges[i], a1 = edges[i + 1]; if (a1 - a0 < 0.05 || inGate((a0 + a1) / 2)) continue;
+      pickets(a0, a1, 0.0, FH); bx(a0, a1, 0, IN + 0.07, FH, FH + 0.1, [0.97, 0.95, 0.92], uvH, true); }
+    for (const [g0, g1] of gates) {                                 // the gate: pickets on a ledged back, black hinges and a pull
+      pickets(g0 + 0.04, g1 - 0.04, 0.12, FH - 0.04);
+      for (const y of [0.5, 2.9, 5.2]) bx(g0 + 0.1, g1 - 0.1, PW - 0.11, PW, y, y + 0.29, [0.8, 0.78, 0.74], uvH);
+      const P = (a, w, y) => [O[0] + d[0] * a + s[0] * w, y, O[1] + d[1] * a + s[1] * w];
+      for (const y of [0.9, 5.0]) { const c = new THREE.CylinderGeometry(0.045, 0.045, 0.38, 8); c.translate(...P(g0 + 0.02, IN + 0.04, y)); plain(B.metal, c, [0.35, 0.35, 0.35]); }
+      const h = new THREE.BoxGeometry(0.07, 0.55, 0.07); h.translate(...P(g1 - 0.35, IN + 0.06, 3.5)); plain(B.metal, h, [0.35, 0.35, 0.35]); }
+  };
+  fenceRun([-5.35, -89.87], [74.65, -89.87], [0, 1]);                           // the back line
+  fenceRun([-5.35, -89.87 + IN], [-5.35, -1.35], [1, 0]);                       // the left line, to the side gate
+  fenceRun([74.65, -89.87 + IN], [74.65, -21.8], [-1, 0]);                      // the right line, to the lattice screen
+  fenceRun([46.2, -89.87 + IN], [46.2, -75.7], [-1, 0], [[9.83, 13.53]]);      // closing off the rear-right yard, with a gate
+  fenceRun([-5.35, -1.35], [-0.05, -1.35], [0, 1], [[1.31, 5.01]]);             // across the left side yard, the side gate
+
+  // ── the lattice screen across the right side yard: posts from the porte-cochere's column to the fence, a fixed panel and
+  // a gate wide enough for the carts, cedar lattice on the diagonal in each, a cap over all ──
+  { const O = [69.3, -21.8], d = [1, 0], s = [0, -1], LT = [1.0, 0.97, 0.92], wc = PW / 2, zc = O[1] - wc;
+    const uvF = v => [v[0] / 6.56, 1 - v[1] / 6.56], uvH = v => [0.13 - v[2] / 6.56 + v[1] * 0.02, v[0] / 6.56];
+    const bx = (a0, a1, w0, w1, y0, y1, col, uv = uvF, under = false) => runBox(B.fence, O, d, s, a0, a1, w0, w1, y0, y1, col, uv, under);
+    for (const a of [0, 1.59, 4.71]) bx(a, a + PW, 0, PW, -0.3, 6.0, [0.86, 0.84, 0.8]);
+    bx(-0.05, 5.0, -0.04, PW + 0.04, 6.0, 6.12, [0.97, 0.95, 0.92], uvH, true);
+    const lattice = (a0, a1, y0, y1, gate) => { const fr = 0.22;
+      for (const [ya, yz] of [[y0, y0 + fr], [y1 - fr, y1]]) bx(a0, a1, wc - 0.06, wc + 0.06, ya, yz, LT, uvH);
+      if (gate) for (const a of [a0, a1 - fr]) bx(a, a + fr, wc - 0.06, wc + 0.06, y0 + fr, y1 - fr, LT);
+      const xa = O[0] + a0 + (gate ? fr : 0), xb = O[0] + a1 - (gate ? fr : 0), ya = y0 + fr, yz = y1 - fr;
+      const clip = (px, py, dx, dy) => { const ts = [];             // the line p + t d, cut to the panel
+        for (const [k, v] of [[0, xa], [0, xb], [1, ya], [1, yz]]) { const den = k ? dy : dx; if (Math.abs(den) < 1e-9) continue;
+          const t = (v - (k ? py : px)) / den, X = px + dx * t, Y = py + dy * t; if (X >= xa - 1e-6 && X <= xb + 1e-6 && Y >= ya - 1e-6 && Y <= yz + 1e-6) ts.push(t); }
+        if (ts.length < 2) return null; const t0 = Math.min(...ts), t1 = Math.max(...ts); return t1 - t0 > 0.05 ? [px + dx * t0, py + dy * t0, px + dx * t1, py + dy * t1] : null; };
+      const cx = (xa + xb) / 2, cy = (ya + yz) / 2, R = Math.hypot(xb - xa, yz - ya) / 2 + 0.2;
+      for (const sg of [1, -1]) { const dx = Math.SQRT1_2, dy = sg * Math.SQRT1_2;
+        for (let o = -R; o <= R; o += 0.42) { const c = clip(cx - dy * o, cy + dx * o, dx, dy); if (!c) continue;
+          const [x0, y0s, x1, y1s] = c, q = new THREE.BoxGeometry(Math.hypot(x1 - x0, y1s - y0s), 0.12, 0.03);
+          q.rotateZ(Math.atan2(y1s - y0s, x1 - x0)); q.translate((x0 + x1) / 2, (y0s + y1s) / 2, zc + sg * 0.016);
+          const qq = colorize(q, () => LT), U = qq.attributes.uv, Pp = qq.attributes.position;
+          for (let i = 0; i < U.count; i++) U.setXY(i, Pp.getX(i) / 6.56, 1 - Pp.getY(i) / 6.56); pushGeo(B.fence, qq); } } };
+    lattice(PW, 1.59, 0.3, 5.96, false); lattice(1.59 + PW + 0.04, 4.71 - 0.04, 0.25, 5.92, true);
+    const P = (a, y) => [O[0] + a, y, O[1] + 0.03];                   // the gate's hinges and pull, street side
+    for (const y of [0.9, 5.0]) { const c = new THREE.CylinderGeometry(0.045, 0.045, 0.38, 8); c.translate(...P(1.9, y)); plain(B.metal, c, [0.35, 0.35, 0.35]); }
+    { const h = new THREE.BoxGeometry(0.07, 0.55, 0.07); h.translate(...P(4.35, 3.4)); plain(B.metal, h, [0.35, 0.35, 0.35]); } }
+  // Peggy Martin rose (landscaper's plan), trained up the fixed panel and over its cap: long green canes, leaves, pink clusters
+  { const rr = rand(4747), rx = 70.2, rz = -21.55, canes = [];
+    for (let k = 0; k < 14; k++) { const over = k > 9, ex = over ? 69.6 + rr() * 2.2 : 69.5 + rr() * 1.7, ey = over ? 6.1 + rr() * 0.6 : 2.4 + rr() * 3.6, bend = (rr() - 0.5) * 0.7;
+      const p0 = [rx + (rr() - 0.5) * 0.25, YM, rz + (rr() - 0.5) * 0.1], p1 = [(p0[0] + ex) / 2 + bend, ey * 0.55, -21.6 + rr() * 0.1], p2 = [ex, ey, over ? -21.9 + rr() * 0.3 : -21.68 + rr() * 0.06];
+      taper(B.bark, [p0, p1, p2], 5, 0.045, 0.016, [0.6, 0.7, 0.48]); canes.push([p0, p1, p2]); }
+    const onCane = (c, t) => [0, 1, 2].map(i => (1 - t) ** 2 * c[0][i] + 2 * (1 - t) * t * c[1][i] + t * t * c[2][i]);
+    for (let k = 0; k < 760; k++) { const c = canes[k % canes.length], t = 0.1 + rr() * 0.9, p = onCane(c, t), f = 0.78 + rr() * 0.3;
+      spray(B.leaf, p[0] + (rr() - 0.5) * 0.95, p[1] + (rr() - 0.5) * 0.5, p[2] + 0.04 + rr() * 0.3, (rr() - 0.5) * 0.9, (rr() - 0.2) * 0.7, 1, 0.3 + rr() * 0.22, rr() * 6.283, 9 + (k & 1), [0.7 * f, 0.92 * f, 0.6 * f]); }
+    for (let k = 0; k < 210; k++) { const c = canes[k % canes.length], t = 0.3 + rr() * 0.7, p = onCane(c, t), f = 0.85 + rr() * 0.25;
+      spray(B.leaf, p[0] + (rr() - 0.5) * 1.0, p[1] + (rr() - 0.5) * 0.5, p[2] + 0.12 + rr() * 0.25, (rr() - 0.5) * 0.6, (rr() - 0.1) * 0.5, 1, 0.26 + rr() * 0.16, rr() * 6.283, 7, [f, f, f]); } }
+
+  // ── the left side yard (landscaper's plan): turf off the veranda, then Black Star gravel to the side gate; the pool's
+  // equipment on a pad against the house, and the two condensers on theirs ──
+  const XI = -5.35 + IN, gc = v => { const f = 0.95 + 0.06 * Math.sin(v[0] * 0.8 - v[2] * 1.7); return [f, f, f]; };
+  fill(B.turf, [[XI, -56.6], [-0.51, -56.6], [-0.51, -40.47], [0.05, -40.47], [0.05, -33.2], [XI, -33.2]], 0.112, 2, [1, 1, 1], uv4);
+  fill(B.gravel, [[XI, -33.2], [-0.05, -33.2], [-0.05, -1.2], [XI, -1.2]], YM, 1.5, gc, uv3);
+  edgeAt([[XI, -33.2], [0.05, -33.2]], 0.07);
+  slab(B.stone, [[-3.45, -33.0], [-0.05, -33.0], [-0.05, -20.6], [-3.45, -20.6]], 0.25, -0.1, 0.04, CON);
+  slab(B.stone, [[-3.75, -12.9], [-0.6, -12.9], [-0.6, -3.2], [-3.75, -3.2]], 0.25, -0.1, 0.04, CON);
+  { const TAN = [0.66, 0.66, 0.66], DK = [0.32, 0.33, 0.35], WH = [1.12, 1.17, 1.27], GR = [0.85, 0.87, 0.9];
+    // cartridge filter, pump with its strainer pot, heater, valves and the plumbing to the pool, the controls on the wall
+    cylY(B.stone, -2.2, -22.2, 0.84, 0.84, 0.25, 0.45, 22, DK); cylY(B.stone, -2.2, -22.2, 0.76, 0.76, 0.45, 2.75, 22, TAN);
+    { const dm = new THREE.SphereGeometry(0.76, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2); dm.scale(1, 0.55, 1); dm.translate(-2.2, 2.75, -22.2); plain(B.stone, dm, TAN); }
+    cylY(B.stone, -2.2, -22.2, 0.8, 0.8, 1.52, 1.7, 22, DK); cylY(B.metal, -2.2, -22.2, 0.07, 0.07, 3.1, 3.3, 8, [1.2, 1.2, 1.2]);
+    abox(B.stone, -2.75, -1.3, 0.25, 0.42, -25.6, -23.6, DK);
+    { const m = new THREE.CylinderGeometry(0.4, 0.4, 1.15, 18); m.rotateX(Math.PI / 2); m.translate(-2.0, 0.85, -24.95); plain(B.metal, m, [0.55, 0.55, 0.58]); }
+    cylY(B.stone, -2.0, -23.95, 0.42, 0.42, 0.42, 1.28, 18, DK); cylY(B.stone, -2.0, -23.95, 0.46, 0.46, 1.28, 1.4, 18, [0.85, 0.95, 1.05]);
+    abox(B.stone, -3.25, -1.05, 0.25, 3.3, -29.6, -27.2, [0.8, 0.8, 0.8]); abox(B.metal, -3.1, -1.2, 3.3, 3.45, -29.45, -27.35, DK);
+    abox(B.metal, -3.27, -3.25, 2.2, 2.6, -28.6, -28.2, [0.25, 0.25, 0.25]);
+    pipe(B.stone, [[-0.45, 0.25, -21.2], [-0.45, 0.9, -21.2], [-0.45, 0.9, -32.6], [-0.45, 0.25, -32.6]], 0.085, WH);
+    pipe(B.stone, [[-0.8, 0.25, -21.6], [-0.8, 1.45, -21.6], [-0.8, 1.45, -32.2], [-0.8, 0.25, -32.2]], 0.085, WH);
+    pipe(B.stone, [[-1.45, 1.2, -22.2], [-0.8, 1.2, -22.2], [-0.8, 1.45, -22.2]], 0.085, WH);
+    pipe(B.stone, [[-0.45, 0.9, -24.0], [-1.58, 0.9, -24.0]], 0.085, WH);
+    pipe(B.stone, [[-1.05, 1.2, -27.8], [-0.45, 1.2, -27.8], [-0.45, 0.9, -27.8]], 0.085, WH);
+    pipe(B.stone, [[-1.05, 0.8, -28.9], [-0.8, 0.8, -28.9], [-0.8, 1.45, -28.9]], 0.085, WH);
+    for (const [x, y, z] of [[-0.45, 0.9, -30.4], [-0.8, 1.45, -30.9], [-0.45, 0.9, -31.7]]) { const v = new THREE.CylinderGeometry(0.17, 0.17, 0.24, 14); v.rotateZ(Math.PI / 2); v.translate(x, y, z); plain(B.stone, v, GR);
+      abox(B.stone, x - 0.04, x + 0.04, y + 0.12, y + 0.2, z - 0.25, z + 0.25, DK); }
+    abox(B.stone, -0.35, -0.05, 3.5, 5.3, -27.2, -25.8, GR); pipe(B.metal, [[-0.2, 3.5, -26.1], [-0.2, 0.25, -26.1]], 0.05, [0.9, 0.9, 0.9]);
+    // the condensers: light grey cabinets, dark coil guards all round, a fan grille on top; their lines and disconnects
+    const ACG = [1.05, 1.08, 1.13];
+    for (const zc of [-10.6, -5.5]) { const xc = -2.15;
+      abox(B.stone, xc - 1.3, xc + 1.3, 0.25, 0.5, zc - 1.3, zc + 1.3, ACG);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const x0 = sx < 0 ? xc - 1.3 : xc + 1.14, z0 = sz < 0 ? zc - 1.3 : zc + 1.14; abox(B.stone, x0, x0 + 0.16, 0.5, 3.1, z0, z0 + 0.16, ACG); }
+      abox(B.metal, xc - 1.27, xc - 1.24, 0.5, 3.1, zc - 1.14, zc + 1.14, [0.75, 0.75, 0.75]); abox(B.metal, xc + 1.24, xc + 1.27, 0.5, 3.1, zc - 1.14, zc + 1.14, [0.75, 0.75, 0.75]);
+      abox(B.metal, xc - 1.14, xc + 1.14, 0.5, 3.1, zc - 1.27, zc - 1.24, [0.75, 0.75, 0.75]); abox(B.metal, xc - 1.14, xc + 1.14, 0.5, 3.1, zc + 1.24, zc + 1.27, [0.75, 0.75, 0.75]);
+      abox(B.stone, xc - 1.3, xc + 1.3, 3.1, 3.22, zc - 1.3, zc + 1.3, ACG);
+      flatAt(B.metal, new THREE.CircleGeometry(1.0, 32), xc, 3.225, zc, [0.4, 0.4, 0.4]);
+      for (const R of [0.45, 0.72, 0.95]) flatAt(B.metal, new THREE.RingGeometry(R - 0.025, R + 0.025, 32), xc, 3.232, zc, [1.1, 1.1, 1.1]);
+      cylY(B.metal, xc, zc, 0.2, 0.2, 3.22, 3.31, 14, [0.45, 0.45, 0.45]);
+      pipe(B.metal, [[xc + 1.27, 0.85, zc + 0.75], [-0.3, 0.85, zc + 0.75], [-0.3, 1.9, zc + 0.75], [-0.05, 1.9, zc + 0.75]], 0.075, [0.28, 0.28, 0.28]);
+      pipe(B.metal, [[xc + 1.27, 0.7, zc + 0.95], [-0.42, 0.7, zc + 0.95], [-0.42, 1.75, zc + 0.95], [-0.05, 1.75, zc + 0.95]], 0.03, [1.5, 1.05, 0.8]);
+      abox(B.stone, -0.33, -0.05, 3.6, 4.6, zc - 0.35, zc + 0.35, [0.95, 0.97, 1.0]);
+      pipe(B.metal, [[-0.2, 3.6, zc - 0.1], [-0.2, 2.3, zc - 0.1], [xc + 1.27, 2.3, zc - 0.1]], 0.04, [0.3, 0.3, 0.3]); } }
+
+  // ── the right side yard: Black Star gravel, ten 2 ft steps from the lattice gate with the two carts on them, the meters on
+  // the garage's wall ──
+  fill(B.gravel, [[68.8, -75.7], [74.65 - IN, -75.7], [74.65 - IN, -21.8], [69.3, -21.8], [69.3, -38.9], [68.8, -38.9]], YM, 1.5, gc, uv3);
+  [[-24.1, -22.1], [-26.35, -24.35], [-28.6, -26.6], [-30.85, -28.85], [-33.1, -31.1]].forEach(([z0, z1], j) => [[69.6, 71.6], [71.85, 73.85]].forEach(([x0, x1], i) => {
+    const k = Math.sin(j * 12.9898 + i * 78.233 + 5) * 43758.5453, f = 0.9 + 0.13 * (k - Math.floor(k));
+    slab(B.stone, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], 0.1, -0.05, 0.025, [f, f * 0.985, f * 0.955]); }));
+  const cart = (cx, cz, col) => { const y0 = 0.1, dk = col.map(c => c * 0.8);      // a 96 gal cart, its wheels and handle to the path
+    fbox(B.stone, cx, cz, 2.0, 2.05, 2.45, 2.35, y0 + 0.12, y0 + 3.4, col);
+    abox(B.stone, cx - 1.3, cx + 1.32, y0 + 3.4, y0 + 3.56, cz - 1.24, cz + 1.24, dk);
+    pipe(B.stone, [[cx + 1.36, y0 + 3.3, cz - 0.95], [cx + 1.36, y0 + 3.3, cz + 0.95]], 0.065, dk);
+    for (const sg of [-1, 1]) { const w = new THREE.CylinderGeometry(0.42, 0.42, 0.24, 18); w.rotateX(Math.PI / 2); w.translate(cx + 0.95, y0 + 0.42, cz + sg * 1.02); plain(B.metal, w, [0.3, 0.3, 0.3]); }
+    pipe(B.metal, [[cx + 0.95, y0 + 0.42, cz - 1.0], [cx + 0.95, y0 + 0.42, cz + 1.0]], 0.04, [0.7, 0.7, 0.7]); };
+  cart(70.55, -25.2, [0.075, 0.08, 0.09]); cart(70.55, -28.45, [0.055, 0.19, 0.1]);
+  abox(B.stone, 68.9, 69.22, 4.4, 5.9, -63.45, -62.55, [0.95, 0.97, 1.0]);         // the electric meter on its base
+  { const m = new THREE.CylinderGeometry(0.3, 0.3, 0.3, 20); m.rotateZ(Math.PI / 2); m.translate(69.37, 5.15, -63.0); plain(B.stone, m, [1.2, 1.25, 1.32]); }
+  pipe(B.metal, [[69.05, 4.4, -63.0], [69.05, 0.0, -63.0]], 0.07, [1.2, 1.2, 1.2]);
+  pipe(B.metal, [[69.45, 0.0, -66.2], [69.45, 1.5, -66.2]], 0.06, [1.2, 1.2, 1.2]);      // the gas riser, meter and line into the wall
+  abox(B.stone, 69.1, 69.85, 1.5, 2.55, -66.95, -65.95, [0.9, 0.9, 0.88]);
+  pipe(B.metal, [[69.45, 2.55, -66.7], [69.45, 2.85, -66.7], [68.9, 2.85, -66.7]], 0.05, [1.2, 1.2, 1.2]);
+
+  // ── the rear-right yard: sod behind the garage, the standby generator on its pad, the telephone pedestal at the back line ──
+  fill(B.turf, [[46.2, -89.87 + IN], [74.65 - IN, -89.87 + IN], [74.65 - IN, -75.7], [46.2, -75.7]], 0.0, 2, sod, uv4);
+  edgeAt([[68.8, -75.7], [74.65 - IN, -75.7]], 0.02);
+  slab(B.stone, [[58.2, -84.35], [64.2, -84.35], [64.2, -81.25], [58.2, -81.25]], 0.25, -0.1, 0.04, CON);
+  { const GEN = [0.86, 0.86, 0.86];
+    abox(B.stone, 59.2, 63.2, 0.25, 2.55, -83.85, -81.75, GEN); abox(B.stone, 59.15, 63.25, 2.55, 2.68, -83.9, -81.7, GEN.map(c => c * 0.9));
+    for (let k = 0; k < 7; k++) abox(B.metal, 59.65 + k * 0.45, 59.9 + k * 0.45, 0.9, 2.1, -81.75, -81.72, [0.45, 0.45, 0.45]);
+    fbox(B.stone, 70.0, -88.6, 0.9, 0.9, 0.9, 0.9, 0.0, 2.9, [0.06, 0.13, 0.085]); fbox(B.stone, 70.0, -88.6, 0.96, 0.96, 0.55, 0.55, 2.9, 3.15, [0.06, 0.13, 0.085]); }
+
+  // ── on the lot and the parkway: the sanitary manhole at the back line, the water meter box at the curb, the gas light
+  // standard beside the walk (site plan) ──
+  cylY(B.stone, 35.65, -87.6, 1.3, 1.25, -0.05, 0.145, 24, CON);
+  cylY(B.metal, 35.65, -87.6, 1.0, 1.0, 0.145, 0.165, 24, [0.6, 0.58, 0.55]);
+  for (const R of [0.45, 0.8]) flatAt(B.metal, new THREE.RingGeometry(R - 0.03, R + 0.03, 32), 35.65, 0.168, -87.6, [0.9, 0.88, 0.85]);
+  slab(B.stone, [[0.25, 27.5], [1.65, 27.5], [1.65, 29.5], [0.25, 29.5]], 0.012, -0.2, 0.01, [0.72, 0.71, 0.69]);
+  fill(B.metal, [[0.4, 27.65], [1.5, 27.65], [1.5, 29.35], [0.4, 29.35]], 0.016, 2, [0.5, 0.5, 0.5], uv3);
+  { const x = 31.35, z = 29.3, K = [0.33, 0.33, 0.33];
+    cylY(B.metal, x, z, 0.36, 0.3, -0.02, 0.42, 16, K); cylY(B.metal, x, z, 0.12, 0.1, 0.42, 5.9, 12, K); cylY(B.metal, x, z, 0.19, 0.19, 5.8, 6.02, 12, K);
+    abox(B.metal, x - 0.33, x + 0.33, 6.0, 6.08, z - 0.33, z + 0.33, K, flatUV, true);     // seen from under, on the walk
+    fbox(B.stone, x, z, 0.5, 0.5, 0.66, 0.66, 6.08, 7.05, [1.3, 1.25, 1.05]);
+    for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rod(B.metal, [x + i * 0.25, 6.08, z + j * 0.25], [x + i * 0.33, 7.05, z + j * 0.33], 0.025, K, 6);
+    const c = new THREE.ConeGeometry(0.58, 0.45, 4); c.rotateY(Math.PI / 4); c.translate(x, 7.05 + 0.225, z); plain(B.metal, c, K);
+    const fi = new THREE.SphereGeometry(0.07, 10, 6); fi.translate(x, 7.56, z); plain(B.metal, fi, K); }
 
   for (const k of Object.keys(B)) { const b = B[k]; if (!b.p.length) continue;
     const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(b.n, 3));

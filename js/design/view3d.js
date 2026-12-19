@@ -378,16 +378,16 @@ export function createView3d(host, plan) {
   let readyRes; const ready = new Promise(r => (readyRes = r));
   loadDetailed({ clip, renderer, plan, onProgress: f => hooks.onLoad?.(f), redraw: () => { dirty = true; } }).then(d => {
     detailed = d;
-    house.visible = false; ceilings.visible = false; ground.position.y = -0.05;
+    house.visible = false; ceilings.visible = false; ground.position.y = -0.52;
     scene.add(d.root); d.applyFinishes(state.scheme); d.showRoof(mode === 'eye');
-    // the page's ground sits just under the yard's deck; open it over the pool shell so the water shows
+    // the page's ground is the street, 6 in under the lot's plinth (detailed.js); open it over the pool shell so the water shows
     d.root.updateMatrixWorld(true);
     const shell = new THREE.Box3(); d.root.traverse(o => { if (o.isMesh && /^PoolPebble/.test(o.material?.name || '')) shell.expandByObject(o); });
     if (!shell.isEmpty()) {
       const sh = new THREE.Shape([[-200, -200], [200, -200], [200, 200], [-200, 200]].map(([x, y]) => new THREE.Vector2(34 + x, 38 + y)));
       const hx0 = shell.min.x + 0.3, hx1 = shell.max.x - 0.3, hy0 = -shell.max.z + 0.3, hy1 = -shell.min.z - 0.3;
       sh.holes.push(new THREE.Path([[hx0, hy0], [hx0, hy1], [hx1, hy1], [hx1, hy0]].map(([x, y]) => new THREE.Vector2(x, y))));
-      ground.geometry.dispose(); ground.geometry = new THREE.ShapeGeometry(sh); ground.position.set(0, -0.05, 0);
+      ground.geometry.dispose(); ground.geometry = new THREE.ShapeGeometry(sh); ground.position.set(0, -0.52, 0);
     }
     renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.5;   // the renders: AgX, +0.6 EV
     scene.background = new THREE.Color('#e4e4e2');
