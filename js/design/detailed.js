@@ -954,7 +954,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // model's flat painted run (with its stainless pulls) and the rift-oak shelving, in comes a detailed set (js/design/pantry.js)
   {
     const { east: E, shelves: S } = PANTRY, v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
-    const inRun = c => c.x > E.XF - 0.06 && c.x < E.XB + 0.03 && c.z > E.S0 - 0.03 && c.z < E.N1 + 0.03 && c.y > 0.005 && c.y < E.TOP + 0.05;
+    const inRun = c => c.x > E.XF - 0.06 && c.x < E.XB + 0.03 && c.z > E.S0 - 0.03 && c.z < E.N1 + 0.03 && c.y > 0.005 && c.y < (E.CUT ?? E.TOP + 0.05);
     const inShelves = c => c.x > S.XB - 0.08 && c.x < S.XF + 0.08 && c.z > S.Z0 - 0.06 && c.z < S.Z1 + 0.08;
     root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return;
       if (/^(fin_paint__|Stainless|fin_rift_oak)/.test(o.material.name)) hit.push(o); });
