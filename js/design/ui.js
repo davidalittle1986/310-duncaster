@@ -11,7 +11,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const modal = $('#modal'), card = $('#modal-card');
 export function closeModal() { modal.hidden = true; card.innerHTML = ''; document.onpaste = null; }
 modal.addEventListener('pointerdown', e => { if (e.target === modal) closeModal(); });
-function openModal(html) { card.innerHTML = html; modal.hidden = false; card.scrollTop = 0; }
+export function openModal(html) { card.innerHTML = html; modal.hidden = false; card.scrollTop = 0; }
 
 let toastT;
 export function toast(msg, ms = 2600) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT);

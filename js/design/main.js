@@ -6,7 +6,7 @@ import { asset } from './assets.js';
 import { roomAt } from './geom.js';
 import { state, onChange, commit, snapshot, undo, load, restoreDraft, readScheme, listSchemes, blankScheme, uid,
   listViews, saveView, deleteView } from './store.js';
-import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal, furnitureOverview } from './ui.js';
+import { pieceForm, inspector, finishesForm, schemesForm, doSave, toast, closeModal, openModal, furnitureOverview } from './ui.js';
 
 const $ = s => document.querySelector(s);
 document.addEventListener('gesturestart', e => e.preventDefault());
@@ -368,6 +368,9 @@ hint();
 loadViews();
 
 $('#furn-btn').onclick = () => furnitureOverview(state.scheme, plan, roomAt);
+// owner, 21 Dec 2026: the room's furniture in the phone's camera (iOS AR Quick Look, anchored to a printed marker)
+$('#ar-btn').onclick = async () => { const { arPanel } = await import('./ar.js');
+  arPanel({ plan, scheme: state.scheme, roomId: sel.value, openModal, closeModal, toast }); };
 
 // offline + instant repeat visits: the service worker keeps the versioned 3D assets (design-sw.js)
 if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('design-sw.js', { scope: './design' }).catch(() => {});
