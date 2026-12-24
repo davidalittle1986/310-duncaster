@@ -14,6 +14,7 @@ import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
 import { buildLockers, LOCKERS } from './mudroom.js';
+import { buildShelfWall } from './shelfwall.js';
 import { buildPantry, PANTRY } from './pantry.js';
 import { buildFrontDoor } from './frontdoor.js';
 import { buildNookDecor } from './nook.js';
@@ -445,39 +446,30 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (outs.length) o.geometry = part(outs); else o.removeFromParent();
     }
   }
-  // owner, 14 Dec 2026: the dining shelf wall's upper cabinets read as flat slabs. Give them inset shaker doors over the
-  // model's fronts, a light rail under them and a crown along the top with returns at both ends, painted with the room
+  // owner, 23 Dec 2026: the dining shelf wall rebuilt wall to wall in one grey (js/design/shelfwall.js) - out goes the
+  // model's unit (shelves, its solid end filler and the flat uppers), in goes the new one with its books and objects
+  // (js/design/nook.js, which also dresses the window seat). It follows the room's paint like the model's did.
   {
-    const X = 46.89, Z0 = -21.05, Z1 = -11.04, Y0 = 8.79, Y1 = 9.68, parts = [];
-    const bx = (x0, x1, y0, y1, z0, z1) => { const b = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); parts.push(b); };
-    const N = 5, w = (Z1 - Z0) / N, gap = 0.012, st = 0.11;
-    for (let i = 0; i < N; i++) {                                   // a door: frame proud of the face, a panel set back in it
-      const a = Z0 + i * w + gap, b = Z0 + (i + 1) * w - gap;
-      bx(X - 0.06, X, Y0 + 0.01, Y0 + 0.01 + st, a, b); bx(X - 0.06, X, Y1 - 0.01 - st, Y1 - 0.01, a, b);
-      bx(X - 0.06, X, Y0 + 0.01, Y1 - 0.01, a, a + st); bx(X - 0.06, X, Y0 + 0.01, Y1 - 0.01, b - st, b);
-      bx(X - 0.035, X, Y0 + 0.01 + st, Y1 - 0.01 - st, a + st, b - st);
+    root.updateMatrixWorld(true);                                     // the split pieces above are new
+    const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+    const inUnit = c => c.x > 46.75 && c.x < 48.42 && c.z > -21.12 && c.z < -11.02 && c.y > 0.004 && c.y < 9.8;
+    root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && (/^Builtins/.test(o.name) || /^Builtins/.test(o.parent?.name || ''))) hit.push(o); });
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (inUnit(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue;
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
-    bx(X - 0.1, X, Y0 - 0.06, Y0 + 0.005, Z0 - 0.04, Z1 + 0.04);    // light rail
-    // crown: an ogee swept round the front and both ends, mitred at the corners, dying into the wall behind
-    const prof = [[0, 0], [0.03, 0]], cv = new THREE.CubicBezierCurve(new THREE.Vector2(0.03, 0), new THREE.Vector2(0.12, 0.02), new THREE.Vector2(0.06, 0.16), new THREE.Vector2(0.17, 0.2));
-    for (const q of cv.getPoints(8).slice(1)) prof.push([q.x, q.y]); prof.push([0.2, 0.2], [0.2, 0.25], [0, 0.25]);
-    const WB = 47.26, cy = Y1 - 0.02, path = [[WB, Z0], [X, Z0], [X, Z1], [WB, Z1]];
-    const out = [[0, -1], [-1, 0], [0, 1]];                         // each run's outward direction (x, z)
-    const mit = path.map((_, k) => { const a = out[Math.max(0, k - 1)], b = out[Math.min(out.length - 1, k)]; const d = 1 + a[0] * b[0] + a[1] * b[1]; return [(a[0] + b[0]) / d, (a[1] + b[1]) / d]; });
-    const pos = [];
-    for (let k = 0; k < path.length - 1; k++) for (let i = 0; i < prof.length - 1; i++) {
-      const V = (kk, ii) => [path[kk][0] + prof[ii][0] * mit[kk][0], cy + prof[ii][1], path[kk][1] + prof[ii][0] * mit[kk][1]];
-      const a = V(k, i), b = V(k + 1, i), c = V(k + 1, i + 1), d = V(k, i + 1); pos.push(...a, ...b, ...c, ...a, ...c, ...d, ...a, ...c, ...b, ...a, ...d, ...c);   // both faces
-    }
-    { const cg = new THREE.BufferGeometry(); cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); cg.computeVertexNormals(); parts.push(cg); }
-    const geo = mergeGeometries(parts.map(q => { q.deleteAttribute('uv'); return q.index ? q.toNonIndexed() : q; }));
-    // in the dining room's paint (Northern Cliffs, fixed by the owner); it merges with the other built pieces to save a draw
-    const m = new THREE.MeshStandardMaterial({ color: new THREE.Color(modelPaint('dining') || PAINT.alabaster.color).multiplyScalar(0.8), roughness: 0.6, clippingPlanes: [clip] });
-    const mesh = new THREE.Mesh(geo, m); mesh.name = 'ShelfWallUppers'; mesh.castShadow = mesh.receiveShadow = true;
-    const grp = new THREE.Group(); grp.scale.setScalar(FT); grp.add(mesh); grp.userData.veranda = true; root.add(grp);
+    const marks = [], nd = buildNookDecor(clip, marks); nd.scale.setScalar(FT); nd.userData.veranda = true; root.add(nd);
+    const tone = new THREE.Color(); paintTone(tone, modelPaint('dining') || PAINT.alabaster.color);
+    const { group, body, hardware } = buildShelfWall(clip, tone, marks);
+    group.scale.setScalar(FT); group.userData.veranda = true; group.userData.ownDraw = true; root.add(group);
+    hardware.scale.setScalar(FT); hardware.userData.veranda = true; root.add(hardware);
+    (layers.trim.dining ||= []).push(body);                          // its own draw: the colour changes with the room's paint
   }
-  // owner, 14 Dec 2026 (the nook rendering): books, art, baskets and brass on the shelves; cushion, pillows, throws on the seat
-  { const nd = buildNookDecor(clip); nd.scale.setScalar(FT); nd.userData.veranda = true; root.add(nd); }
   // the wainscot below the dining wallpaper stays white: that wall's paint layer is split off and kept Alabaster
   const paperW = root.getObjectByName('Wallpaper__dining');
   if (paperW && layers.paint.dining) {
@@ -948,7 +940,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (!n) continue;
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
-    const lk = buildLockers(clip, MODEL_CABINET.mud); lk.scale.setScalar(FT); lk.userData.veranda = true; root.add(lk);
+    const lk = buildLockers(clip, (c => (paintTone(c, MODEL_CABINET.mud), c))(new THREE.Color())); lk.scale.setScalar(FT); lk.userData.veranda = true; root.add(lk);
   }
   // owner, 14 Dec 2026: the walk-in pantry's cabinetry "too generalized" and its open shelves to be painted - out go the
   // model's flat painted run (with its stainless pulls) and the rift-oak shelving, in comes a detailed set (js/design/pantry.js)

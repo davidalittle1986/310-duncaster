@@ -12,7 +12,8 @@ const FIXTURES = [
   // [kind, x, y, z, facing]: (x, y, z) is the wall point behind the backplate; facing is the way it looks into the room
   ['cone', 6.15, 5.67, -18.52, '-z'], ['cone', 13.15, 5.67, -18.52, '-z'],
   ['niche', 1.32, 8.55, -36.32, '+x'], ['niche', 1.32, 8.55, -22.16, '+x'],
-  ['picture', 46.86, 9.08, -18.6, '-x'], ['picture', 46.86, 9.08, -15.6, '-x'], ['picture', 46.86, 9.08, -12.55, '-x'],   // all three shelf bays; owner, 15 Dec 2026: on the frieze panel above
+  // all three shelf bays; owner, 23 Dec 2026: on the spacer rail between the shelves and the top doors (shelfwall.js)
+  ['picture', 46.888, 8.80, -19.208, '-x'], ['picture', 46.888, 8.80, -16.045, '-x'], ['picture', 46.888, 8.80, -12.882, '-x'],
   // owner, 14 Dec 2026 (nook rendering): shaded brass arm sconces over the window seat, one each side of the corner
   ['arm', 48.38, 5.15, -10.05, '-x'], ['arm', 44.35, 5.15, -6.12, '-z'],
   ['woven', 49.4, 3.95, -60.64, '-z'], ['woven', 52.0, 3.95, -60.64, '-z'],
@@ -71,7 +72,7 @@ export function buildSconces(clip) {
       for (const s of [-1, 1]) g.add(cyl(0.11, 0.11, 0.02, brass, s * 1.0, 0.16, 0.46).rotateZ(Math.PI / 2));
       // the light lands on the back of the bay (1.4 ft behind the face frame), not in mid-air in front of the shelves;
       // the blob's upper half falls behind the upper cabinets, leaving a wash that fades downward from the lamp
-      const w = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.4), wash); w.position.set(0, -0.73, -1.37); g.add(w);
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 3.4), wash); w.position.set(0, -0.73, -1.29); g.add(w);
     },
     arm(g) {                                                      // small round plate, a swan arm up and out, linen bell shade
       g.add(cyl(0.12, 0.12, 0.035, brass, 0, 0, 0.018, 24).rotateX(Math.PI / 2));

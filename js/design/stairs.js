@@ -31,14 +31,17 @@ function upNose(z) {                                    // nosing line along the
 
 export function buildStair(clip, { floorMap, white }) {
   const cp = { clippingPlanes: [clip] };
-  const oakTex = grainTex();
-  const oak = new THREE.MeshStandardMaterial({ map: oakTex, color: '#e9cfae', roughness: 0.55, ...cp });
   const iron = new THREE.MeshStandardMaterial({ color: '#1a1918', roughness: 0.42, metalness: 0.65, envMapIntensity: 0.8, ...cp });
   const tt = floorMap('oak_natural').clone(); tt.needsUpdate = true; tt.repeat.setScalar(2 / 5.2);
   const tread = new THREE.MeshBasicMaterial({ map: tt, color: '#c4ae95', ...cp });   // toned to the model's baked treads
+  // the railing in the floor's own white oak (owner, 23 Dec 2026): the same image and tone as the treads, every part cut
+  // from one long board of it so no joint line crosses a post or the rail; the shading is carried per vertex
+  const ot = floorMap('oak_natural').clone(); ot.needsUpdate = true; ot.repeat.set(1, 1); ot.offset.set(0, 0); ot.rotation = 0;
+  const oak = new THREE.MeshBasicMaterial({ name: 'RailOak', map: ot, color: '#c4ae95', vertexColors: true, ...cp });
   const paint = new THREE.MeshBasicMaterial({ color: white, ...cp }); paint.color.multiplyScalar(0.93);
   const parts = new Map(), add = (g, m) => { for (const k of Object.keys(g.attributes)) if (!/^(position|normal|uv)$/.test(k)) g.deleteAttribute(k);
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    if (m === oak) { const { swept, k } = g.userData; g = g.index ? g.toNonIndexed() : g; Object.assign(g.userData, { swept, k }); boardUV(g); }
     (parts.get(m) || parts.set(m, []).get(m)).push(g.index ? g.toNonIndexed() : g); return g; };
   const box = (x0, x1, y0, y1, z0, z1, m) => { const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); return add(g, m); };
 
@@ -84,6 +87,8 @@ export function buildStair(clip, { floorMap, white }) {
     for (const [dx, dz, w, d] of [[0, s / 2, s * 0.55, 0.012], [0, -s / 2, s * 0.55, 0.012], [s / 2, 0, 0.012, s * 0.55], [-s / 2, 0, 0.012, s * 0.55]]) {
       const panel = new THREE.BoxGeometry(w + 0.006, (top - 0.12) - (y0 + 0.75) - 0.35, d + 0.006);     // a fine bead outlining the panel
       panel.translate(x + dx, (y0 + 0.75 + top - 0.47) / 2, z + dz); add(panel, oak);
+      const line = new THREE.BoxGeometry(w + (dz ? 0.022 : -0.004), (top - 0.12) - (y0 + 0.75) - 0.334, d + (dx ? 0.022 : -0.004)); line.userData.k = 0.72;   // the shadow line round it
+      line.translate(x + dx, (y0 + 0.75 + top - 0.47) / 2, z + dz); add(line, oak);
     }
     box(x - 0.2, x + 0.2, top - 0.25, top - 0.19, z - 0.2, z + 0.2, oak);         // collar under the cap
     if (capped) { box(x - 0.23, x + 0.23, top - 0.12, top - 0.04, z - 0.23, z + 0.23, oak);
@@ -153,14 +158,13 @@ function sweepGeo(curve, prof, segs) {
     const s = new THREE.Vector3().crossVectors(T, up); if (s.lengthSq() > 1e-4) side = s.normalize();
     const u = new THREE.Vector3().crossVectors(side, T).normalize();
     if (prev) len += P.distanceTo(prev); prev = P;
-    for (let j = 0; j < np; j++) { const [a, b] = prof[j]; pos.push(P.x + side.x * a + u.x * b, P.y + side.y * a + u.y * b, P.z + side.z * a + u.z * b); uv.push(len / 2, j / np); }
+    for (let j = 0; j < np; j++) { const [a, b] = prof[j]; pos.push(P.x + side.x * a + u.x * b, P.y + side.y * a + u.y * b, P.z + side.z * a + u.z * b); uv.push(len, 0.3 * Math.abs(2 * j / np - 1)); }
   }
   for (let i = 0; i < segs; i++) for (let j = 0; j < np; j++) {
     const a = i * np + j, b = i * np + (j + 1) % np, c = a + np, d = b + np; idx.push(a, c, b, b, c, d);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
-  // end caps
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); g.userData.swept = true;
   return g;
 }
 
@@ -169,10 +173,20 @@ function planarUV(g, axis) {
   for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 2, P.getZ(i) / 2);
 }
 
-function grainTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 512; const x = c.getContext('2d'), n = 512;
-  x.fillStyle = '#c99e72'; x.fillRect(0, 0, n, n);
-  for (let i = 0; i < 140; i++) { const y = Math.random() * n; x.strokeStyle = Math.random() < 0.5 ? 'rgba(140,98,60,0.35)' : 'rgba(228,196,156,0.4)';
-    x.lineWidth = 0.6 + Math.random() * 2.2; x.beginPath(); x.moveTo(0, y); for (let t = 0; t <= n; t += 16) x.lineTo(t, y + Math.sin(t / 70 + i) * 2.5); x.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+// one board of the floor image (2048 px = 17.06 ft): its left edge, top and length, in feet. `len` runs along the grain.
+const BOARD = { u: 2.50, v: 7.70, w: 0.5, l: 7.7, tile: 17.0604 };
+function boardUV(g) {
+  const P = g.attributes.position, N = g.attributes.normal, uv = g.attributes.uv, col = new Float32Array(P.count * 3), swept = g.userData.swept;
+  g.computeBoundingBox(); const b = g.boundingBox, c = b.getCenter(new THREE.Vector3());
+  const back = (t, L) => { t = Math.abs(t) % (2 * L); return t > L ? 2 * L - t : t; };                  // runs up the board and back down it
+  for (let i = 0; i < P.count; i++) {
+    const nx = N.getX(i), ny = N.getY(i), nz = N.getZ(i), x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+    let along, across;
+    if (swept) { along = uv.getX(i); across = uv.getY(i); }
+    else if (Math.abs(ny) > 0.6) { along = x - b.min.x; across = z - c.z + 0.25; }
+    else { along = y + 0.9 * c.z; across = (Math.abs(nx) > Math.abs(nz) ? z - c.z : x - c.x) + 0.25; }   // posts: grain runs up, each from its own spot
+    uv.setXY(i, (BOARD.u + Math.min(BOARD.w, Math.max(0, across))) / BOARD.tile, (BOARD.v + back(along, BOARD.l)) / BOARD.tile);
+    const k = (0.97 + (ny > 0 ? 0.1 : 0.32) * ny + 0.05 * nx - 0.05 * nz) * (g.userData.k || 1); col[3 * i] = col[3 * i + 1] = col[3 * i + 2] = k;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }

@@ -1,26 +1,27 @@
 // The dining nook dressed after the owner's rendering (14 Dec 2026): the shelf wall's three bays filled with books
-// (upright runs, leaning ends, flat stacks), framed landscapes and sketches leaning at the back, woven baskets on the
-// bottom shelf, brass urns, vases and candlesticks, a carriage clock; the L window seat gets a piped upholstered
+// (23 Dec 2026: restyled after the living room built-ins - a few cream books, stone, black and white vessels, framed
+// sketches, black boxes, jute baskets along the bottom); the L window seat gets a piped upholstered
 // cushion, linen pillows and two draped cream throws. Built in world feet. Flat-coloured parts carry their colour per
 // vertex and share one draw with the painted built pieces, the pictures included.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// the shelf wall (model, sheet 3): shelf tops, the clear height above each, the bays (world z), front and back (world x)
+// the shelf wall (built in shelfwall.js; owner, 23 Dec 2026): board tops, board thickness, the clear height above each,
+// the three bays (world z), front and back (world x)
+const TOPS = [0, 1, 2, 3, 4, 5].map(k => 0.42 + k * 1.378);
 export const NOOK = {
-  shelves: [0.08, 1.17, 2.25, 3.33, 4.41, 5.50, 6.58, 7.66], clear: [1.0, 0.99, 1.0, 1.0, 1.0, 1.0, 1.0, 0.9],
-  bays: [[-19.98, -17.14], [-17.05, -14.13], [-14.05, -11.12]], XF: 46.89, XB: 48.36,
+  shelves: TOPS, T: 0.145, clear: TOPS.map(() => 1.23), bays: [[-20.67, -17.717], [-17.537, -14.554], [-14.374, -11.39]], XF: 46.888, XB: 48.19,
   seatS: { x0: 40.86, x1: 48.38, z0: -7.62, z1: -6.12 }, seatE: { x0: 46.89, x1: 48.38, z0: -10.95, z1: -7.62 }, SEAT: 1.51,
 };
 
 function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-const BOOK = ['#e8e0cc', '#ddd3bb', '#cdbf9f', '#efe9dc', '#b49a72', '#8a3b2a', '#6e2b22', '#3e4a3a', '#56603f', '#2d3a4f', '#1f2a3a',
-  '#26221e', '#7a6a55', '#a88f63', '#c9b48b', '#9c4d33', '#d9cdb2', '#4b4136', '#e6dcc6', '#b8ac96'];
+// owner, 23 Dec 2026: styled like the living room built-ins - oat, cream and stone bindings with the odd black one
+const BOOK = ['#efe8da', '#e6dccb', '#d9cbb2', '#f4f1ea', '#cdbb9c', '#e9e4d8', '#d8cdb8', '#efe9dc', '#c9bda6', '#b9ab94', '#ddd3c0', '#2b2926'];
 
 const MUTE = c => { const k = new THREE.Color(c), g = (k.r + k.g + k.b) / 3; return k.lerp(new THREE.Color(g * 1.02, g, g * 0.95), 0.35).multiplyScalar(0.84).getStyle(); };
 
-export function buildNookDecor(clip) {
+export function buildNookDecor(clip, marks = []) {
   const cp = { clippingPlanes: [clip] }, r = rand(310);
   const flat = [], brass = [];                          // flat: geometries with a colour attribute
   const atlas = artAtlas(), px = atlas.getContext('2d').getImageData(0, 0, atlas.width, atlas.height).data;
@@ -114,41 +115,69 @@ export function buildNookDecor(clip) {
     const cell = pic++ % 8, uv = q.attributes.uv, ca = new Float32Array(uv.count * 3), k = new THREE.Color();
     for (let i = 0; i < uv.count; i++) {
       const X = Math.min(atlas.width - 1, Math.floor((cell % 4 + uv.getX(i)) / 4 * atlas.width)), Y = Math.min(atlas.height - 1, Math.floor((1 - (Math.floor(cell / 4) + uv.getY(i)) / 2) * atlas.height));
-      const o = (Y * atlas.width + X) * 4; k.setRGB(px[o] / 255, px[o + 1] / 255, px[o + 2] / 255, THREE.SRGBColorSpace).multiplyScalar(0.9); ca.set([k.r, k.g, k.b], i * 3);
+      const s = [0, 0, 0]; for (let a = -3; a <= 3; a += 3) for (let b = -3; b <= 3; b += 3) {                       // averaged, so the grid doesn't show as blocks
+        const cx = Math.floor(X / 256), cy = Math.floor(Y / 256), o = (Math.min(cy * 256 + 255, Math.max(cy * 256, Y + b)) * atlas.width + Math.min(cx * 256 + 255, Math.max(cx * 256, X + a))) * 4; for (let e = 0; e < 3; e++) s[e] += px[o + e] / 2295; }
+      k.setRGB(...s, THREE.SRGBColorSpace).multiplyScalar(0.9); ca.set([k.r, k.g, k.b], i * 3);
     }
     q.deleteAttribute('uv'); q.setAttribute('color', new THREE.BufferAttribute(ca, 3));
     q.applyMatrix4(new THREE.Matrix4().makeRotationX(-lean)); flat.push(place(q.toNonIndexed(), s, y, back));
   };
 
-  // ─── the shelves: a composition per bay and shelf, after the rendering ───
-  const PLAN = [   // rows bottom to top; per bay: what fills it
-    ['baskets', 'basket+books', 'baskets'],
-    ['books+vase', 'books+stack', 'frame+books'],
-    ['frame+books', 'books+urn', 'books+stack'],
-    ['books+lean', 'frame+books', 'books+vase'],
-    ['books+stack', 'books+urn', 'frame+books'],
-    ['frame+small', 'candles+clock', 'frame+candles'],
-    ['books+stack', 'books+lean', 'books+stack'],
-    ['books+lean', 'stack+urn', 'books+stack'],
-  ];
-  const FR = ['#3a2f22', '#b8975a', '#1e1c1a', '#6b5236'];
-  NOOK.shelves.forEach((y, row) => NOOK.bays.forEach(([z0, z1], bay) => {
-    const kind = PLAN[row][bay], L = z1 - z0, a = z0 + 0.08, b = z1 - 0.08, H = NOOK.clear[row];
-    switch (kind) {
-      case 'baskets': basket(z0 + L * 0.27, y, 0.62, L * 0.42, 0.62, 0.95); basket(z0 + L * 0.73, y, 0.62, L * 0.42, 0.62, 0.95); break;
-      case 'basket+books': basket(z0 + L * 0.3, y, 0.62, L * 0.5, 0.6, 0.95); bookRun(z0 + L * 0.6, b, y, H); break;
-      case 'books+vase': { const e = bookRun(a, a + L * 0.62, y, H); vase(e + (b - e) / 2, y, 0.5, 0.45, '#2e2a24'); break; }
-      case 'books+stack': { const e = bookRun(a, a + L * (0.45 + r() * 0.2), y, H); const t = stack(e + (b - e) / 2, y, 0.42, 3 + Math.floor(r() * 3));
-        if (r() < 0.6) urn(e + (b - e) / 2, t, 0.62, 0.7, true); break; }
-      case 'books+urn': { const e = bookRun(a + L * 0.35, b, y, H); urn(a + L * 0.17, y, 0.6, 0.85, r() < 0.5); break; }
-      case 'books+lean': bookRun(a, b - 0.2, y, H, { lean: true }); break;
-      case 'frame+books': { const fw = 0.72 + r() * 0.12; frame(a + fw / 2 + 0.05, y, fw, Math.min(H - 0.1, fw * 0.82), FR[Math.floor(r() * 4)]); bookRun(a + fw + 0.25, b, y, H); break; }
-      case 'frame+small': { frame(a + 0.45, y, 0.78, 0.68, FR[0]); frame(a + 1.25, y, 0.5, 0.45, '#efe9db'); urn(b - 0.3, y, 0.5, 0.55, true); break; }
-      case 'candles+clock': candles(a + 0.4, y, 0.55); clock(a + L * 0.55, stack(a + L * 0.55, y, 0.4, 2), 0.55); vase(b - 0.25, y, 0.55, 0.38, '#c8a35a'); break;
-      case 'frame+candles': { frame(a + 0.55, y, 0.9, 0.78, FR[1]); candles(b - 0.3, y, 0.5); break; }
-      case 'stack+urn': { const t = stack(a + 0.5, y, 0.4, 5); urn(a + 0.5, t, 0.55, 0.55, true); bookRun(a + 1.05, b, y, H); break; }
-    }
-  }));
+  // ─── the shelves: a few quiet pieces to each, with air between, in the living room's stone, black, oak and cream ───
+  const Yr = k => NOOK.shelves[k]; let row = 0;
+  const mark = (z, d, rz, rx = rz) => marks.push({ row, x: NOOK.XF + d, z, rx, rz });
+  const spline = (ctrl, n = 22) => new THREE.SplineCurve(ctrl.map(([a, b]) => new THREE.Vector2(a, b))).getPoints(n).map(q => [Math.max(0.002, q.x), q.y]);
+  const STONE = '#a59d90', WHITE = '#e9e5db', BLACK = '#262421', OAK = '#b8946a', JUTE = '#b59873';
+  const PROF = {                                                  // the living room's vessels (shelfdecor.js), as [radius, height]
+    jug: [[0.17, 0], [0.24, 0.12], [0.26, 0.3], [0.2, 0.5], [0.11, 0.62], [0.1, 0.7], [0.13, 0.76]], tall: [[0.13, 0], [0.18, 0.18], [0.19, 0.42], [0.15, 0.66], [0.09, 0.82], [0.085, 0.9], [0.11, 0.95]],
+    moon: [[0.08, 0], [0.2, 0.08], [0.22, 0.2], [0.17, 0.33], [0.07, 0.42], [0.05, 0.47], [0.06, 0.5]], pot: [[0.12, 0], [0.2, 0.1], [0.21, 0.2], [0.15, 0.32], [0.12, 0.34], [0.13, 0.37]],
+    foot: [[0.13, 0], [0.11, 0.05], [0.09, 0.1], [0.16, 0.14], [0.3, 0.24], [0.34, 0.34]], wood: [[0.12, 0], [0.15, 0.06], [0.13, 0.16], [0.16, 0.26], [0.17, 0.3]] };
+  const pot = (kind, z, d, c, sc = 1, up = 0) => { const pr = spline(PROF[kind]), [er, ey] = pr[pr.length - 1];
+    const g = lathe([[0.001, 0], ...pr, [er - 0.018, ey - 0.01], [er - 0.02, ey - 0.09], [0.001, ey - 0.1]], 32); g.scale(sc, sc, sc);
+    flat.push(place(col(g, c), z, Yr(row) + up, d)); if (!up) mark(z, d, PROF[kind][0][0] * sc); };
+  const loop = (z, d, y0, y1, out, c, side = 1) => { const V = (a, b) => new THREE.Vector3(side * a, b, 0);   // a jug's handle
+    flat.push(place(col(new THREE.TubeGeometry(new THREE.CubicBezierCurve3(V(out - 0.04, y1), V(out + 0.2, y1 + 0.04), V(out + 0.16, y0), V(out - 0.03, y0)), 20, 0.026, 8), c), z, Yr(row), d)); };
+  const books = (z0, z1) => { const e = bookRun(z0, z1, Yr(row), 0.98); mark((z0 + e) / 2, 0.42, (e - z0) / 2, 0.3); return e; };
+  const pile = (z, d, n) => { mark(z, d, 0.36, 0.28); return stack(z, Yr(row), d, n) - Yr(row); };
+  const art = (z, w, h, fc) => { frame(z, Yr(row), w, h, fc); mark(z, NOOK.XB - NOOK.XF - 0.16 - Math.sin(0.12) * h, w / 2, 0.05); };
+  const boxes = (z, d) => { for (const [w, h, dp, y, yaw] of [[0.8, 0.3, 0.56, 0, 0.05], [0.62, 0.22, 0.43, 0.3, -0.06]]) {
+      flat.push(place(col(B(w, h, dp).translate(0, h / 2, 0), BLACK), z, Yr(row) + y, d, yaw)); const lid = col(B(w + 0.012, 0.012, dp + 0.012).translate(0, h * 0.72, 0), '#3a3733'); flat.push(place(lid, z, Yr(row) + y, d, yaw));
+      brass.push(place(B(0.1, 0.022, 0.02).translate(0, h / 2, dp / 2 + 0.008), z, Yr(row) + y, d, yaw)); } mark(z, d, 0.4, 0.28); };
+  const riser = (z, d) => { flat.push(place(col(B(0.62, 0.05, 0.3).translate(0, 0.27, 0), OAK), z, Yr(row), d)); for (const s of [-0.26, 0.26]) flat.push(place(col(B(0.05, 0.25, 0.26).translate(s, 0.125, 0), OAK), z, Yr(row), d)); mark(z, d, 0.3, 0.14); };
+  const sphere = (z, d, R, c, up = 0) => { flat.push(place(col(new THREE.SphereGeometry(R, 28, 20).translate(0, R, 0), c), z, Yr(row) + up, d)); if (!up) mark(z, d, R * 0.35); };
+  const bowl = (z, d, c, up = 0) => { flat.push(place(col(lathe([[0.001, 0], [0.1, 0], [0.19, 0.07], [0.23, 0.15], [0.215, 0.15], [0.17, 0.07], [0.001, 0.03]], 32), c), z, Yr(row) + up, d)); if (!up) mark(z, d, 0.1); };
+  const beads = (z, d, up = 0) => { for (let k = 0; k < 30; k++) { const a = k / 30 * Math.PI * 2; flat.push(place(col(new THREE.SphereGeometry(0.033, 8, 6), '#ece6da'), z + Math.cos(a) * 0.18, Yr(row) + up + 0.033, d + Math.sin(a) * 0.12)); } };
+  const jute = (z) => { const g = lathe(spline([[0.001, 0], [0.4, 0.01], [0.5, 0.16], [0.53, 0.4], [0.5, 0.55]], 26), 40); g.scale(1.05, 1.12, 0.95);          // woven: rings of two tones
+    const q = col(g, JUTE), K = q.attributes.color, np = 26, dk = new THREE.Color('#97795a'), lt = new THREE.Color('#c4a785');
+    for (let i = 0; i < K.count; i++) { const f = Math.floor(i / 6), w = (f % np + Math.floor(f / np)) & 1 ? dk : lt; K.setXYZ(i, w.r, w.g, w.b); }   // one tone per lathe facet
+    flat.push(place(q, z, Yr(row), 0.66)); const rim = new THREE.TorusGeometry(0.52, 0.035, 8, 40); rim.rotateX(Math.PI / 2); rim.scale(1.05, 1, 0.95); rim.translate(0, 0.61, 0); flat.push(place(col(rim, '#a58662'), z, Yr(row), 0.66));
+    const in2 = new THREE.CircleGeometry(0.5, 32); in2.rotateX(-Math.PI / 2); in2.scale(1.05, 1, 0.95); in2.translate(0, 0.5, 0); flat.push(place(col(in2, '#4b3b2a'), z, Yr(row), 0.66)); mark(z, 0.66, 0.42, 0.38); };
+  const vine = (z, d, y0) => {                                      // greenery spilling from the bowl
+    const pts = [], cs = [], g1 = new THREE.Color('#5a7146'), g2 = new THREE.Color('#3f5534'), k = new THREE.Color();
+    const leaf = (x, y, w) => { const a = r() * 6.28, t = 0.3 + r() * 0.8, L = 0.085 + r() * 0.05, W = L * 0.36, dx = Math.cos(a), dz = Math.sin(a), up = Math.sin(t) * L * (r() < 0.35 ? -1 : 1), h = Math.cos(t) * L; k.copy(g1).lerp(g2, r());
+      const T = [x + dx * h, y + up, w + dz * h], M = [x + dx * h * 0.45, y + up * 0.5 + 0.008, w + dz * h * 0.45], A = [M[0] - dz * W, M[1], M[2] + dx * W], C = [M[0] + dz * W, M[1], M[2] - dx * W], O = [x, y, w];
+      for (const q of [[O, A, T], [O, T, C], [O, T, A], [O, C, T]]) for (const p of q) { pts.push(...p); cs.push(k.r, k.g, k.b); } };
+    for (let i = 0; i < 90; i++) { const a = r() * 6.28, R = Math.sqrt(r()) * 0.3; leaf(Math.cos(a) * R, y0 + 0.02 + r() * 0.22 * (1.1 - R / 0.3), Math.sin(a) * R); }
+    for (let s = 0; s < 7; s++) { const a = 0.2 + s * 0.45, R = 0.36 + r() * 0.3, dr = 0.12 + r() * 0.28; for (let i = 0; i < 22; i++) { const t = i / 22; leaf(Math.cos(a) * (0.25 + R * t), y0 + 0.06 + 0.12 * Math.sin(t * 3) - dr * t * t, Math.sin(a) * (0.2 + 0.2 * t)); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); g.computeVertexNormals(); flat.push(place(g, z, Yr(row), d));
+  };
+  const [A0, A1, A2] = NOOK.bays.map(b => b[0]), OF = '#c4a47a', DK = '#7a5a3a';
+  row = 5; pot('foot', A0 + 0.85, 0.62, WHITE); vine(A0 + 0.85, 0.62, 0.3); pot('tall', A0 + 2.2, 0.7, STONE);
+           art(A1 + 1.0, 1.25, 0.95, OF); pot('moon', A1 + 2.25, 0.62, WHITE);
+           books(A2 + 0.16, A2 + 1.25); pot('jug', A2 + 2.2, 0.66, BLACK); loop(A2 + 2.2, 0.66, 0.36, 0.64, 0.2, BLACK, -1);
+  row = 4; books(A0 + 0.16, A0 + 1.1); { const t = pile(A0 + 2.05, 0.55, 3); sphere(A0 + 2.05, 0.52, 0.13, WHITE, t); }
+           pot('jug', A1 + 0.7, 0.66, STONE); loop(A1 + 0.7, 0.66, 0.36, 0.64, 0.2, STONE, -1); boxes(A1 + 2.1, 0.62);
+           art(A2 + 0.85, 0.95, 1.0, DK); pot('wood', A2 + 1.9, 0.6, OAK); pot('pot', A2 + 2.45, 0.72, STONE, 0.9);
+  row = 3; art(A0 + 1.0, 1.0, 0.98, DK); pot('pot', A0 + 2.2, 0.62, STONE, 1.15);
+           books(A1 + 1.55, A1 + 2.82); candles(A1 + 0.7, Yr(row), 0.58); mark(A1 + 0.7, 0.6, 0.18, 0.06);
+           pot('tall', A2 + 0.65, 0.68, WHITE, 0.95); { const t = pile(A2 + 2.0, 0.55, 4); bowl(A2 + 2.0, 0.52, STONE, t); }
+  row = 2; { const t = pile(A0 + 0.8, 0.55, 3); beads(A0 + 0.8, 0.5, t); } books(A0 + 1.75, A0 + 2.82);
+           art(A1 + 1.1, 1.3, 0.98, OF); riser(A1 + 2.35, 0.6); pot('moon', A1 + 2.35, 0.6, WHITE, 0.8, 0.295);
+           books(A2 + 0.16, A2 + 1.15); sphere(A2 + 1.65, 0.6, 0.17, STONE); pot('moon', A2 + 2.35, 0.65, WHITE, 1.25);
+  row = 1; boxes(A0 + 0.75, 0.62); pot('jug', A0 + 2.1, 0.66, WHITE); loop(A0 + 2.1, 0.66, 0.36, 0.64, 0.2, WHITE, -1);
+           books(A1 + 0.16, A1 + 1.3); { const t = pile(A1 + 2.15, 0.55, 4); pot('wood', A1 + 2.15, 0.52, OAK, 0.85, t); }
+           pot('pot', A2 + 0.6, 0.62, BLACK, 1.2); art(A2 + 1.9, 1.2, 0.95, OF);
+  row = 0; for (const a of [A0, A1, A2]) { jute(a + 0.78); jute(a + 2.2); }
 
   // ─── the window seat: piped cushion, pillows against the walls, two throws ───
   const S = NOOK.seatS, E = NOOK.seatE, Y = NOOK.SEAT, FAB = '#56554e', LIN = '#d9d2c3', CREAM = '#e6dcc8';

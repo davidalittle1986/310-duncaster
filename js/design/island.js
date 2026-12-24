@@ -157,12 +157,12 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
     const L = ZN - WL - ZS, F = face(X0, ZS + L / 2, -1, 0, L); plinth(F);
     for (const [u0, u1] of frame(F, [1, 1, 1, 1, 1])) panelFront(F, u0 + GAP, u1 - GAP, OPEN0 + GAP, OPEN1 - GAP, 0.22);
   }
-  const reededEnd = F => {                                    // an end: reeded drawer across, over a pair of doors
+  // an end: a reeded band across, over a pair of panels. Fixed panels, no hardware (owner, 23 Dec 2026; sheet 10)
+  const reededEnd = F => {
     const [[u0, u1]] = frame(F, [1]), rd = 0.5, m = (u0 + u1) / 2;
     reededFront(F, u0 + GAP, u1 - GAP, OPEN1 - rd + GAP, OPEN1 - GAP);
     F.put(box(u0, u1, OPEN1 - rd - ST, OPEN1 - rd, -0.06, 0), parts.oak);
     panelFront(F, u0 + GAP, m - GAP / 2, OPEN0 + GAP, OPEN1 - rd - ST - GAP); panelFront(F, m + GAP / 2, u1 - GAP, OPEN0 + GAP, OPEN1 - rd - ST - GAP);
-    pull(F, m, OPEN1 - rd / 2, Math.min(0.9, (u1 - u0) * 0.2)); knob(F, m - 0.14, OPEN1 - rd - ST - 0.25); knob(F, m + 0.14, OPEN1 - rd - ST - 0.25);
   };
   { const F = face(cx, ZS, 0, -1, D); plinth(F); reededEnd(F); }                          // south end
   { const F = face((WX0 + X1) / 2, ZN, 0, 1, X1 - WX0); plinth(F); reededEnd(F); }        // north end, full width
