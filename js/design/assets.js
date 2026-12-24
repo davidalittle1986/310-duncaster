@@ -47,6 +47,7 @@ export const V = {
 "data/design/lr8_plaid_n.jpg": "0a7cf55a2b",
 "data/design/lr9_knots.jpg": "911c3633b3",
 "data/design/lr9_knots_n.jpg": "e490e0c6b8",
+"data/design/oak_veneer.jpg": "12cdd33d45",
 "data/design/outdoor_quartzite.jpg": "b28aeff493",
 "data/design/painted_brick.jpg": "256059283a",
 "data/design/painted_brick_n.jpg": "0ae3625225",
