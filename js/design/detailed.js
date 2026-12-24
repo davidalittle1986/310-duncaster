@@ -10,6 +10,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { PAINT, modelPaint, MODEL_FLOOR, MODEL_CABINET } from './finishes.js';
 import { buildSconces } from './sconces.js';
+import { castStone, doorAndPlaque, takeBrick, porchBrick, PORCH_UV } from './entry.js';
+import { buildOutdoorShower } from './outdoorshower.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
@@ -93,6 +95,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     if (!pbr) { pbr = texLoader.load(asset(BASE + 'painted_brick.jpg'), () => redraw?.()); pbr.colorSpace = THREE.SRGBColorSpace; pbr.wrapS = pbr.wrapT = THREE.RepeatWrapping; pbr.anisotropy = 8; } return pbr; };
   const tajTex = () => { if (!taj) { taj = texLoader.load(asset(BASE + 'taj_mahal.jpg'), () => redraw?.()); taj.flipY = false;
     taj.colorSpace = THREE.SRGBColorSpace; taj.wrapS = taj.wrapT = THREE.RepeatWrapping; taj.anisotropy = 8; } return taj; };   // the owner's slab photo, seamless (tools/make_taj_mahal.py)
+  // owner, 24 Dec 2026: the exterior finishes from the designer's swatches (tools/make_exterior.py)
+  const exTex = {}, exteriorTex = n => { if (!exTex[n]) { const t = exTex[n] = texLoader.load(asset(BASE + n + '.jpg'), () => redraw?.()); t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; } return exTex[n]; };
   // paint: the wall colour as chosen, lit by the bake's light level only - its warm bounce off the oak floor
   // otherwise tints white paint brown (owner, 10 Dec 2026: walls must read as SW Alabaster)
   // the pantry's lit (MeshStandard) painted parts: Northern Cliffs as the baked walls show it - the scene's warm light
@@ -661,7 +666,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   { root.updateMatrixWorld(true); const shell = new THREE.Box3();          // the lot's ground opens over the pool shell, as the page's does
     root.traverse(o => { if (o.isMesh && /^PoolPebble/.test(o.material?.name || '')) shell.expandByObject(o); });
     const poolHole = shell.isEmpty() ? null : [shell.min.x + 0.3, shell.min.z + 0.3, shell.max.x - 0.3, shell.max.z - 0.3];
-    const g = frontLandscape(clip, { fenceMap, poolHole }); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
+    const g = frontLandscape(clip, { fenceMap, poolHole, brickMap: exteriorTex('porch_brick') }); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
   // the kitchen's apron sink (x 26.32-28.61, floor at y 2.33): the model's dark shadow sheet over the bowl comes out
   { const sw = root.getObjectByName('Kitchen_SinkWall'), hit = []; root.updateMatrixWorld(true);   // the model's dark sheet over the bowl goes
     sw?.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^fin_shadow/.test(o.material.name)) hit.push(o); });
@@ -1044,6 +1049,12 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   }
   // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
   { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
+  // owner, 24 Dec 2026: the outdoor shower on the left wall by the pool equipment (js/design/outdoorshower.js), and the
+  // front's cast stone, herringbone garage door and 310 plaque (js/design/entry.js); the stone shares the yards' stone draw
+  { const g = buildOutdoorShower(clip), st = sharedTex('step', stepStoneTex), add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; g.add(m); };
+    add(castStone(), new THREE.MeshStandardMaterial({ map: st, bumpMap: st, bumpScale: 0.6, vertexColors: true, roughness: 0.82, clippingPlanes: [clip] }));
+    add(doorAndPlaque(), new THREE.MeshStandardMaterial({ name: 'EntryDetails', map: exteriorTex('entry_details'), vertexColors: true, roughness: 0.55, clippingPlanes: [clip] }));
+    g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
   { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
   { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
   // owner, 19 Dec 2026: the garage's third bay closed off - a wall with a pair of doors and an 8 ft cabinet either side
@@ -1062,6 +1073,22 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // the roof, ceilings and upper floor: hidden in the overview so the rooms are open from above
   const roof = [];
   root.traverse(o => { if (/^(Ceilings|GameRoom_Ceiling|Stair_Ceiling|Veranda_Ceiling|Veranda_Roof|Floor2_Structure|Porte_Cochere)$/.test(o.name)) roof.push(o); });
+  // owner, 24 Dec 2026: the outside walls in the designer's brick, 'white slurry on white brick', over their own baked light;
+  // the upper floor's edge takes it too, and hides with it in the overview
+  { root.updateMatrixWorld(true); const of = n => { const l = []; root.getObjectByName(n)?.traverse(m => { if (m.isMesh) l.push(m); }); return l; }, solid = n => of(n).filter(m => !Array.isArray(m.material) ), key = 'Walls_Exterior';
+    const wallLight = { p: [15, 6, 0.13], n: [0, 0, 1] }, shade = { p: [10, 10, -40.6], n: [0, 0, -1], c: [1.3, 1.3, 1.3] }, page = lmPage(lm.maps[key]);
+    const list = solid(key).filter(m => m.geometry.attributes.uv1).map(mesh => ({ mesh, how: 'bake' }));
+    for (const m of solid('Floor2_Structure')) list.push({ mesh: m, how: wallLight, up: true });
+    for (const m of solid('Porte_Cochere')) list.push({ mesh: m, how: wallLight, up: true, only: V => Math.min(...V.map(p => p[1])) < 1 });
+    root.traverse(m => { if (!m.isMesh || m.userData.veranda || !/^Veranda_/.test(m.name + '') && !/^Veranda_/.test(m.parent?.name || '') || !/WhiteInterior/.test(m.material.name || '') || /Roof|Ceiling|Floor|Fire/.test(m.name + m.parent.name)) return;
+      list.push({ mesh: m, how: shade }); });
+    for (const m of solid('Ceilings')) { const g = m.geometry, P = g.attributes.position, ix = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [], v = new THREE.Vector3(), c = new THREE.Vector3();   // the porch's flat ceiling: the vault takes its place
+      for (let t = 0; t < ix.length; t += 3) { c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, ix[t + k]).applyMatrix4(m.matrixWorld)); c.divideScalar(3); if (!(c.x > 16.9 && c.x < 22.9 && c.z > -5.9 && c.z < 0.2 && c.y > 9.8 && c.y < 10.3)) keep.push(ix[t], ix[t + 1], ix[t + 2]); }
+      if (keep.length < ix.length) { const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); m.geometry = ng; } }
+    const { walls, upper } = takeBrick(list, plan.openings), mat = neutralLight(new THREE.MeshBasicMaterial({ name: 'SlurryBrick', color: '#f3f1ed', map: exteriorTex('slurry_brick'), vertexColors: true,
+      lightMap: page, lightMapIntensity: intensity, clippingPlanes: [clip] }));
+    for (const [n, geo] of [['Brick_Walls', walls], ['Brick_Upper', upper]]) { const g = new THREE.Group(), m = new THREE.Mesh(geo, mat); m.name = n; g.name = n; g.add(m);
+      g.scale.setScalar(FT); g.userData.veranda = true; g.userData.ownDraw = true; root.add(g); if (geo === upper) roof.push(g); } }
   const showRoof = on => roof.forEach(o => (o.visible = on));
   // owner, 17 Dec 2026: the ceilings plain white, with no seams - the bake's mottling and its page edges read as
   // stained, jointed boards at eye level. One flat white, unlit and not tone-mapped, so every ceiling plane is the same clean white.
@@ -1191,6 +1218,20 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // only in flat colour share a draw with the colour carried per vertex
   { const built = root.children.filter(c => c.userData.veranda && !c.userData.ownDraw), into = new THREE.Group();
     into.name = 'BuiltMerged'; into.scale.setScalar(FT); into.userData.veranda = true; root.add(into); compactGroup(built, into); }
+  // owner, 24 Dec 2026: painted walls and trim on one baked page that differ only in colour share a draw, the colour carried
+  // per vertex (this pays for the new exterior's draws)
+  { const sets = new Map(); root.updateMatrixWorld(true);
+    root.traverse(o => { const m = o.material; if (!o.isMesh || keep.has(o) || !o.visible || Array.isArray(m) || !m.isMeshBasicMaterial || !m.lightMap || m.map || m.transparent || o.children.length
+      || m.customProgramCacheKey() !== 'neutral-light' || !o.geometry.attributes.uv1 || o.parent !== root || o.name !== 'merged') return;
+      const k = [m.lightMap.uuid, m.side, m.lightMapIntensity].join('|'); (sets.get(k) || sets.set(k, []).get(k)).push(o); });
+    for (const list of sets.values()) { if (list.length < 2) continue;
+      const geos = list.map(o => { const src = o.geometry, c = o.material.color, A = src.attributes, cc = o.material.vertexColors && A.color, n = A.position.count, col = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) { col[3 * i] = c.r * (cc ? cc.getX(i) : 1); col[3 * i + 1] = c.g * (cc ? cc.getY(i) : 1); col[3 * i + 2] = c.b * (cc ? cc.getZ(i) : 1); }
+        const g = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'uv1']) g.setAttribute(k, toFloat(A[k])); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        g.setIndex(src.index ? Array.from(src.index.array) : Array.from({ length: n }, (_, i) => i)); g.applyMatrix4(o.matrix); return g; });
+      const g = mergeGeometries(geos, false); if (!g) continue; const m0 = list[0].material;
+      const mat = neutralLight(new THREE.MeshBasicMaterial({ name: m0.name, vertexColors: true, lightMap: m0.lightMap, lightMapIntensity: m0.lightMapIntensity, side: m0.side, clippingPlanes: [clip] }));
+      const mesh = new THREE.Mesh(g, mat); mesh.name = 'merged'; list.forEach(o => o.removeFromParent()); root.add(mesh); } }
   // empty groups left behind
   const empty = []; root.traverse(o => { if (!o.isMesh && o !== root && !o.children.length && !keep.has(o)) empty.push(o); });
   empty.forEach(o => o.removeFromParent());
@@ -1580,8 +1621,11 @@ function poolLandscape(clip) {
 
   // ── the steps: 24 in squares on the diagonal, ~3 in of turf between, one lattice for all three runs, cut at the edges ──
   const M = 0.25, H = 20.6 / 13, X0 = 28.575, Z0 = -79.3, HD = Math.SQRT2;   // lattice step H (rows land on each run's centre line)
-  const runs = [[LX + M, RB + M, XR - M, PZ0 - M], [PX1 + M, PZ0 - M, XR - M, PZ1 + M], [LX + M, PZ1 + M, XR - M, ZH - M]];
-  const seams = [PZ0 - M, PZ1 + M];
+  // owner, 24 Dec 2026: and on down the left side yard, wall to fence, from the pool to the pool equipment's gravel (z -33.2)
+  const SX = -0.76, SZ = -40.47, SE = -33.2 - M;                   // clear of the veranda's wall, where the wall steps back, the end
+  const runs = [[LX + M, RB + M, XR - M, PZ0 - M], [PX1 + M, PZ0 - M, XR - M, PZ1 + M], [SX, PZ1 + M, XR - M, ZH - M], [XL, PZ1 + M, SX, SZ], [XL, SZ, -0.05 - M, SE]];
+  const seams = [PZ0 - M, PZ1 + M, SZ], seamAt = (A, B) => seams.some(z => Math.abs(A[1] - z) < 1e-6 && Math.abs(B[1] - z) < 1e-6 && !(z === PZ1 + M && Math.max(A[0], B[0]) < SX + 1e-6) && !(z === SZ && Math.max(A[0], B[0]) > SX + 1e-6))
+    || Math.abs(A[0] - SX) < 1e-6 && Math.abs(B[0] - SX) < 1e-6 && Math.max(A[1], B[1]) < ZH - M + 1e-6;
   const clipRect = (poly, [x0, z0, x1, z1]) => { let P = poly;
     for (const [k, v, s] of [[0, x0, 1], [0, x1, -1], [1, z0, 1], [1, z1, -1]]) { const out = [];
       for (let i = 0; i < P.length; i++) { const A = P[i], B = P[(i + 1) % P.length], ia = (A[k] - v) * s >= 0, ib = (B[k] - v) * s >= 0;
@@ -1595,8 +1639,8 @@ function poolLandscape(clip) {
     e1.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); e2.set(c[0] - a[0], c[1] - a[1], c[2] - a[2]); fnm.crossVectors(e1, e2);
     if (fnm.dot(pv.set(...out)) < 0) [b, c] = [c, b]; fnm.normalize(); if (fnm.dot(pv) < 0) fnm.negate();
     for (const p of [a, b, c]) { sp.push(...p); sn.push(fnm.x, fnm.y, fnm.z); su.push(p[0] / 3, -p[2] / 3); sc.push(...col); } };
-  for (let a = Math.floor((LX - X0) / H) - 1; a <= Math.ceil((XR - X0) / H) + 1; a++)
-    for (let b = Math.floor((RB - Z0) / H) - 1; b <= Math.ceil((ZH - Z0) / H) + 1; b++) {
+  for (let a = Math.floor((XL - X0) / H) - 1; a <= Math.ceil((XR - X0) / H) + 1; a++)
+    for (let b = Math.floor((RB - Z0) / H) - 1; b <= Math.ceil((SE - Z0) / H) + 1; b++) {
       if ((a + b) & 1) continue;
       const cx = X0 + a * H, cz = Z0 + b * H, d = HD;              // half-diagonal of a 2 ft square
       const dia = [[cx + d, cz], [cx, cz + d], [cx - d, cz], [cx, cz - d]];
@@ -1608,7 +1652,7 @@ function poolLandscape(clip) {
         if (area2(P) > 0) P = P.reverse();                         // wound so its top faces up
         const n = P.length, ofs = [], nrm = [];
         for (let i = 0; i < n; i++) { const A = P[i], B = P[(i + 1) % n], dx = B[0] - A[0], dz = B[1] - A[1], L = Math.hypot(dx, dz) || 1;
-          nrm.push([dz / L, -dx / L]); ofs.push(seams.some(z => Math.abs(A[1] - z) < 1e-6 && Math.abs(B[1] - z) < 1e-6) ? 0 : E); }
+          nrm.push([dz / L, -dx / L]); ofs.push(seamAt(A, B) ? 0 : E); }
         const inner = P.map((_, i) => {                            // inset corner: the offset lines of edges i-1 and i
           const j = (i + n - 1) % n, A = P[j], B = P[i], C = P[(i + 1) % n];
           const p1 = [A[0] + nrm[j][0] * ofs[j], A[1] + nrm[j][1] * ofs[j]], d1 = [B[0] - A[0], B[1] - A[1]];
@@ -1728,6 +1772,7 @@ function frontLandscape(clip, site = {}) {
     // the two new looks: every new plant on one atlas, and Black Star gravel
     leaf: new THREE.MeshStandardMaterial({ map: foliageAtlas(), alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.6, vertexColors: true, ...cp }),
     gravel: (() => { const t = gravelTex(); return new THREE.MeshStandardMaterial({ map: t, bumpMap: t, bumpScale: 1.2, roughness: 0.7, vertexColors: true, ...cp }); })(),
+    brick: new THREE.MeshStandardMaterial({ name: 'PorchBrick', map: site.brickMap || null, vertexColors: true, roughness: 0.88, ...cp }),   // owner, 24 Dec 2026
     // the lot's cedar fences, in the model's own fence boards (one texture repeat per 6.56 ft, as its fence had)
     fence: new THREE.MeshStandardMaterial({ name: 'FenceCedar', map: site.fenceMap || null, color: site.fenceMap ? '#e8e3dc' : '#b08660', roughness: 0.9, vertexColors: true, ...cp }),
   };
@@ -1853,7 +1898,7 @@ function frontLandscape(clip, site = {}) {
   const lawnW = [[LOT, -1.0], [-0.05, -1.0], [-0.05, 0.13], [0, 0.13], ...corner, ...eA.slice(iA6), [22.6, 30.3], [22.6, STREET], [LOT, STREET]];   // round to the side gate
   const lawnE = [[22.3, 5.8], ...ell, ...dwPart(5.8, STREET), [30.4, STREET], [30.4, 30.3], ...eB.slice(iB6).reverse()];
   const bedL = [[0, 0.14], [17.16, 0.14], [17.16, 3.0], [18.3, 3.0], [18.3, 6.0], ...corner.slice().reverse()];
-  const bedR = [[23.36, -2.2], [40.85, -2.2], [40.85, -6.05], [48.9, -6.05], ...dwPart(0, 3.0), [40.65, 3.0], [40.65, 0.45], [28.15, 0.45], [28.15, 3.0], [23.36, 3.0]];
+  const bedR = [[22.85, 0.13], [26.35, 0.13], [26.35, -2.2], [40.85, -2.2], [40.85, -6.05], [48.9, -6.05], ...dwPart(0, 3.0), [40.65, 3.0], [40.65, 0.45], [28.15, 0.45], [28.15, 3.0], [22.85, 3.0]];
   const gravL = [[22.3, 3.0], [28.15, 3.0], [28.15, 5.8], [22.3, 5.8]], gravR = [[40.65, 3.0], ...dwPart(3.0, 5.8), [40.65, 5.8]];
   const panel = [[28.15, 0.45], [40.65, 0.45], [40.65, 5.8], [28.15, 5.8]];
   // the gravel strip (the site plan's old drive, out to the right lot line), its round end clear of the approach
@@ -1903,14 +1948,31 @@ function frontLandscape(clip, site = {}) {
   const edgeRun = pts => { for (let i = 0; i < pts.length - 1; i++) { const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], L = Math.hypot(x1 - x0, z1 - z0); if (L < 1e-3) continue;
     const bx = new THREE.BoxGeometry(L + 0.02, 0.1, 0.025); bx.rotateY(-Math.atan2(z1 - z0, x1 - x0)); bx.translate((x0 + x1) / 2, 0.015, (z0 + z1) / 2); pushGeo(B.metal, colorize(bx, () => [1, 1, 1])); } };
   edgeRun([[0, 0.14], ...corner, [18.3, 6.0]]); edgeRun([[22.3, 5.8], zAt(5.8)]); edgeRun(ell);
-  edgeRun([[28.15, 5.8], [28.15, 0.45], [40.65, 0.45], [40.65, 5.8]]); edgeRun([[23.36, 3.0], [28.15, 3.0]]); edgeRun([[40.65, 3.0], zAt(3.0)]); edgeRun([[72.6, -21.8], [72.6, SC]]);
+  edgeRun([[28.15, 5.8], [28.15, 0.45], [40.65, 0.45], [40.65, 5.8]]); edgeRun([[22.85, 3.0], [28.15, 3.0]]); edgeRun([[40.65, 3.0], zAt(3.0)]); edgeRun([[72.6, -21.8], [72.6, SC]]);
 
   // ── paving: the landing, the walk in tooled panels, the pads at the street, and the drive with its apron ──
   const concrete = (k, dim = 1) => () => { const f = (0.93 + 0.05 * Math.sin(k * 7.13 + 1.1)) * dim; return [0.87 * f, 0.86 * f, 0.83 * f]; };
-  slab(B.stone, [[17.16, 0.69], [23.36, 0.69], [23.36, 3.0], [17.16, 3.0]], YP, YB, 0.035, concrete(0));
+  // owner, 24 Dec 2026 (presentation p.4): a brick porch, herringbone inside a soldier course, and the walk accented in the
+  // same brick: a soldier course down each side and a band across at every joint
+  const PT = 0.062, WB = 8 / 36, LB = 8 / 12; let nb = 0;          // the porch's top; a brick with its joint, across and along
+  const layBrick = (C, y, f = 1) => { const t = f * (0.78 + 0.1 * ((nb * 0.618) % 1)), uv = porchBrick(nb++), V = C.map(([x, z]) => [x, y, z]);
+    for (const q of [[0, 1, 2], [0, 2, 3]]) { const s = V[q[0]], m = (v, k) => uv[V.indexOf(v)]; tri(B.brick, V[q[0]], V[q[1]], V[q[2]], UP, [t, t, t], v => m(v)); } };
+  const soldiers = (x0, z0, dx, dz, L, ix, iz) => { const n = Math.round(L / WB), w = L / n; for (let k = 0; k < n; k++) { const a = [x0 + dx * k * w, z0 + dz * k * w], b = [a[0] + dx * w, a[1] + dz * w];   // laid with their heads to the edge
+    layBrick([b, a, [a[0] + ix * LB, a[1] + iz * LB], [b[0] + ix * LB, b[1] + iz * LB]], PT); } };
+  { const X0 = 17.02, X1 = 22.85, Z1 = 3.0, uvB = v => [v[0] * PORCH_UV, -v[2] * PORCH_UV], shadeIn = v => { const f = v[2] < 0 ? 0.8 + 0.2 * Math.max(0, 1 + v[2] / 5.8) : 1; return [f * 0.83, f * 0.83, f * 0.83]; };
+    fill(B.brick, [[16.9, -5.8], [22.84, -5.8], [22.84, 0.26], [X1 - LB, 0.26], [X1 - LB, Z1 - LB], [X0 + LB, Z1 - LB], [X0 + LB, 0.26], [16.9, 0.26]], PT, 2, shadeIn, uvB);
+    soldiers(X0, Z1, 1, 0, X1 - X0, 0, -1); soldiers(X0, 0.26, 0, 1, Z1 - LB - 0.26, 1, 0); soldiers(X1, 0.26, 0, 1, Z1 - LB - 0.26, -1, 0);
+    const edge = (a, b, o) => { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / WB); for (let k = 0; k < n; k++) { const P = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], p = P(k / n), q = P((k + 1) / n), uv = porchBrick(k + 3), lo = uv[0], hi = uv[1], ue = lo[0] + 0.05;
+      const V = [[p[0], YB, p[1]], [q[0], YB, q[1]], [q[0], PT, q[1]], [p[0], PT, p[1]]], U = [[lo[0], lo[1]], [lo[0], hi[1]], [ue, hi[1]], [ue, lo[1]]]; for (const t of [[0, 1, 2], [0, 2, 3]]) tri(B.brick, V[t[0]], V[t[1]], V[t[2]], o, [0.72, 0.72, 0.72], v => U[V.indexOf(v)]); } };
+    edge([X0, Z1], [X1, Z1], [0, 0, 1]); edge([X0, 0.26], [X0, Z1], [-1, 0, 0]); edge([X1, 0.26], [X1, Z1], [1, 0, 0]); }
+  const walkAt = s => { let i = 1; while (i < arc.length - 1 && arc[i] < s) i++; const t = (s - arc[i - 1]) / (arc[i] - arc[i - 1]), mix = (P, w) => [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t];
+    const a = mix(eA), b = mix(eB); return w => [a[0] + (b[0] - a[0]) * w / 4, a[1] + (b[1] - a[1]) * w / 4]; };                       // a point w feet in from the walk's west edge
   { const total = arc[arc.length - 1], nP = Math.max(1, Math.round(total / 4.2)), cuts = [0];
     for (let k = 1; k < nP; k++) { const s = total * k / nP; let best = 0; arc.forEach((a, i) => { if (Math.abs(a - s) < Math.abs(arc[best] - s)) best = i; }); cuts.push(best); }
     cuts.push(cl.length - 1);
+    const YW = YP + 0.012, nW = Math.round(total / WB), ds = total / nW, sec = Array.from({ length: nW + 1 }, (_, k) => walkAt(k * ds));
+    for (let k = 0; k < nW; k++) { layBrick([sec[k](0), sec[k + 1](0), sec[k + 1](LB), sec[k](LB)].map((p, i, A) => A[[0, 1, 2, 3][i]]), YW); layBrick([sec[k](4), sec[k + 1](4), sec[k + 1](4 - LB), sec[k](4 - LB)], YW); }
+    for (const c of cuts.slice(1, -1)) { const a = walkAt(arc[c] - LB / 2), b = walkAt(arc[c] + LB / 2), n = 12, w = (4 - 2 * LB) / n; for (let k = 0; k < n; k++) layBrick([a(LB + k * w), a(LB + (k + 1) * w), b(LB + (k + 1) * w), b(LB + k * w)], YW); }
     for (let k = 0; k < cuts.length - 1; k++) slab(B.stone, eA.slice(cuts[k], cuts[k + 1] + 1).concat(eB.slice(cuts[k], cuts[k + 1] + 1).reverse()), YP, YB, 0.035, concrete(k + 1)); }
   [[22.6, 24.5], [24.5, 28.5], [28.5, 30.4]].forEach(([x0, x1], k) => slab(B.stone, [[x0, 30.3], [x1, 30.3], [x1, STREET], [x0, STREET]], YP, YB, 0.035, concrete(k + 20)));
   { const cells = []; const rowsA = [-38.9, -30.0, -21.802, -21.8, -11.0, -1.0, 9.0, 19.0], colsA = [47.0, 58.05, 70.0, 75.0], rowsB = [19.0, 27.0, STREET + 0.01], colsB = [50.0, 58.05, 65.3, 73.0];

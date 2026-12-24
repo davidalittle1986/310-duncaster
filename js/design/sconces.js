@@ -4,7 +4,8 @@
 //   dining        brass picture lights over the built-in bays (p.17)
 //   game room     woven scalloped task sconces at the desk (p.36)
 //   bath 2        reeded glass sconces flanking the mirror (p.38)
-//   outside       black gas-style lanterns at the front door and the porte cochère entry (p.4)
+//   outside       copper gas lanterns with black gooseneck brackets: on the brick either side of the cast stone at the front
+//                 door (p.7; owner, 24 Dec 2026) and at the porte cochère entry (p.4)
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -18,15 +19,18 @@ const FIXTURES = [
   ['arm', 48.38, 5.15, -10.05, '-x'], ['arm', 44.35, 5.15, -6.12, '-z'],
   ['woven', 49.4, 3.95, -60.64, '-z'], ['woven', 52.0, 3.95, -60.64, '-z'],
   ['reeded', 6.35, 5.4, -17.88, '+z'], ['reeded', 9.15, 5.4, -17.88, '+z'],
-  ['lantern', 17.25, 6.6, -5.68, '+z'], ['lantern', 22.62, 6.6, -5.68, '+z'],
-  ['lantern', 47.62, 6.4, -30.45, '+x'], ['lantern', 47.62, 6.4, -26.65, '+x'],
+  ['lantern', 14.57, 6.62, 0.13, '+z'], ['lantern', 25.3, 6.62, 0.13, '+z'],
+  ['lantern', 47.87, 6.5, -31.0, '+x'], ['lantern', 47.87, 6.5, -26.1, '+x'],
 ];
 const YAW = { '+z': 0, '-z': Math.PI, '+x': Math.PI / 2, '-x': -Math.PI / 2 };
+
+// the lanterns' metal: one draw for copper, black iron and brass, told apart by vertex colour (the outdoor shower shares it)
+export const lanternMetal = clip => new THREE.MeshStandardMaterial({ name: 'LanternIron', color: '#ffffff', vertexColors: true, metalness: 0.45, roughness: 0.45, envMapIntensity: 1.1, clippingPlanes: [clip] });
 
 export function buildSconces(clip) {
   const cp = { clippingPlanes: [clip] };
   const brass = new THREE.MeshStandardMaterial({ color: '#b8904a', metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4, ...cp });
-  const iron = new THREE.MeshStandardMaterial({ name: 'LanternIron', color: '#1c1b19', metalness: 0.4, roughness: 0.55, ...cp });
+  const iron = lanternMetal(clip);
   const glow = (c, i) => new THREE.MeshStandardMaterial({ color: c, emissive: '#ffd9a0', emissiveIntensity: i, roughness: 0.9,
     side: THREE.DoubleSide, ...cp });
   const linen = glow('#f4ede0', 0.75), bulb = glow('#fff1d6', 1.0);   // shared, so each kind of part is one draw
@@ -96,18 +100,30 @@ export function buildSconces(clip) {
       g.add(cyl(0.16, 0.16, 0.04, brass, 0, 0.33, 0.27), cyl(0.16, 0.16, 0.04, brass, 0, -0.33, 0.27));
       washAt(g, 0, 1.5);
     },
-    lantern(g) {                                                  // black iron lantern with glass sides and a flame
-      g.add(box(0.3, 0.55, 0.05, iron, 0, 0, 0.025));
-      g.add(rod([0, 0.1, 0.05], [0, 0.1, 0.32], 0.035, iron));
-      const L = new THREE.Group(); L.position.set(0, 0, 0.6); g.add(L);
-      L.add(box(0.56, 0.05, 0.56, iron, 0, -0.55, 0));
-      L.add(box(0.5, 0.9, 0.5, glass, 0, -0.08, 0));
-      for (const [x, z] of [[-0.26, -0.26], [0.26, -0.26], [-0.26, 0.26], [0.26, 0.26]]) L.add(box(0.04, 0.95, 0.04, iron, x, -0.08, z));
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.32, 4), iron); cap.rotation.y = Math.PI / 4; cap.position.y = 0.55; L.add(cap);
-      L.add(box(0.6, 0.06, 0.6, iron, 0, 0.39, 0), cyl(0.05, 0.05, 0.12, iron, 0, 0.75, 0, 10));
-      const f = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), bulb); f.scale.set(1, 1.8, 1); f.position.y = -0.2; L.add(f);
-      L.add(cyl(0.035, 0.05, 0.2, iron, 0, -0.42, 0, 10));
-      washAt(g, -0.05, 2.0);
+    lantern(g) {                                                  // the swatch's copper lantern, 12 in across and 25 in tall, on a gooseneck
+      const part = (geo, hex, k = 1) => { const q = geo.index ? geo.toNonIndexed() : geo, n = q.attributes.position.count, c = new THREE.Color(hex), a = new Float32Array(n * 3), N = q.attributes.normal;
+        for (let i = 0; i < n; i++) { const f = k * (0.9 + 0.12 * N.getY(i)); a.set([c.r * f, c.g * f, c.b * f], 3 * i); } q.setAttribute('color', new THREE.BufferAttribute(a, 3)); g.add(new THREE.Mesh(q, iron)); };
+      const COPPER = '#613620', ROOF = '#6d3c22', BLACK = '#1d1b1a', Z = 0.5;
+      const loft = P => { const pos = [], uv = [], C = [[-1, 1], [1, 1], [1, -1], [-1, -1]];                                      // a square section swept up [half width, y]
+        for (let i = 0; i < P.length - 1; i++) for (let s = 0; s < 4; s++) { const [a, b] = [C[s], C[(s + 1) % 4]], V = (c, [h, y]) => [c[0] * h, y, Z + c[1] * h], q = [V(a, P[i]), V(b, P[i]), V(b, P[i + 1]), V(a, P[i + 1])];
+          for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...q[k]); uv.push(0, 0); } }
+        const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); o.computeVertexNormals(); return o; };
+      const lathe = (P, seg = 20) => { const o = new THREE.LatheGeometry(P.map(p => new THREE.Vector2(...p)), seg); o.translate(0, 0, Z); return o; };
+      const bar = (a, b, w) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), o = new THREE.BoxGeometry(w, A.distanceTo(B), w); o.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize())); o.translate(...A.add(B).multiplyScalar(0.5).toArray()); return o; };
+      const h0 = 0.25, h1 = 0.375, y0 = -0.62, y1 = 0.2;                                                                          // the cage: narrower at its foot
+      for (const [a, b] of [[-1, 1], [1, 1], [1, -1], [-1, -1]]) part(bar([a * h0, y0, Z + b * h0], [a * h1, y1, Z + b * h1], 0.036), COPPER);
+      for (const [h, y, w] of [[h0, y0, 0.05], [h1, y1 - 0.02, 0.045]]) for (const s of [-1, 1]) { part(bar([-h, y, Z + s * h], [h, y, Z + s * h], w), COPPER); part(bar([s * h, y, Z - h], [s * h, y, Z + h], w), COPPER); }
+      { const o = new THREE.BoxGeometry(2 * h0, 0.02, 2 * h0); o.translate(0, y0, Z); part(o, COPPER, 0.6); }
+      part(loft([[0.33, 0.19], [0.445, 0.19], [0.45, 0.205], [0.4, 0.235], [0.35, 0.275], [0.31, 0.33], [0.285, 0.4], [0.27, 0.48], [0.25, 0.55], [0.215, 0.61], [0.165, 0.655], [0.12, 0.675], [0.12, 0.7], [0, 0.7]]), ROOF);   // the bell roof
+      part(lathe([[0.1, 0.7], [0.095, 0.81], [0.17, 0.82], [0.175, 0.835], [0.16, 0.85], [0.11, 0.885], [0.05, 0.905], [0.02, 0.915], [0.018, 0.94], [0.034, 0.96], [0.03, 0.985], [0.022, 1.0], [0.03, 1.03], [0.016, 1.07], [0, 1.09]]), ROOF, 0.95);
+      { const o = new THREE.BoxGeometry(0.46, 0.62, 0.03); o.translate(0, -0.12, 0.17); part(o, BLACK); const w = new THREE.BoxGeometry(0.34, 0.5, 0.05); w.translate(0, -0.12, 0.025); part(w, BLACK); part(bar([0, 0.02, 0.05], [0, 0.02, 0.17], 0.1), BLACK); }
+      { const P = [[0, -0.25, Z - 0.06], [0, -0.7, Z - 0.06], [0, -0.94, Z - 0.1], [0, -1.03, Z - 0.2], [0, -0.94, Z - 0.3], [0, -0.7, Z - 0.33], [0, -0.42, Z - 0.35], [0, -0.3, 0.05]].map(p => new THREE.Vector3(...p));
+        part(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P), 36, 0.019, 8), BLACK); }                                         // the gooseneck, down and back to the wall
+      part(new THREE.CylinderGeometry(0.018, 0.026, 0.26, 10).translate(0, -0.47, Z), '#b98f3f'); part(new THREE.BoxGeometry(0.2, 0.03, 0.05).translate(0, -0.25, Z - 0.03), BLACK);
+      for (const [x, k, t] of [[-0.075, 0.75, 0.35], [-0.028, 1.1, 0.12], [0.028, 1.0, -0.12], [0.075, 0.8, -0.35]]) { const f = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [0.016, 0.02], [0.02, 0.05], [0.012, 0.1], [0, 0.16]].map(p => new THREE.Vector2(...p)), 10), bulb);   // the flames
+        f.scale.setScalar(k); f.position.set(x, -0.235, Z - 0.03); f.rotation.z = t; g.add(f); }
+      { const o = loft([[h0, y0 + 0.02], [h1, y1 - 0.03]]); g.add(new THREE.Mesh(o, glass)); }
+      washAt(g, -0.1, 2.2);
     },
   };
 
@@ -120,7 +136,7 @@ export function buildSconces(clip) {
   all.updateMatrixWorld(true);
   const byMat = new Map();
   all.traverse(o => { if (o.isMesh) { const gg = o.geometry.index ? o.geometry.clone() : o.geometry.clone(); gg.applyMatrix4(o.matrixWorld);
-    for (const k of Object.keys(gg.attributes)) if (!/^(position|normal|uv)$/.test(k)) gg.deleteAttribute(k);
+    for (const k of Object.keys(gg.attributes)) if (!/^(position|normal|uv)$/.test(k) && !(k === 'color' && o.material === iron)) gg.deleteAttribute(k);
     (byMat.get(o.material) || byMat.set(o.material, []).get(o.material)).push(gg); } });
   const out = new THREE.Group(); out.name = 'Sconces';
   for (const [m, geos] of byMat) { const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.renderOrder = m === wash ? 2 : 0; out.add(mesh); }
