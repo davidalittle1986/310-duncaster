@@ -3,7 +3,6 @@
 https://fourhands.com/product/242649-001 (the photos themselves are not kept in the repo):
   det.jpg     the weave close-up      -> rothler_cord.jpg    16 paper cords across, running up the image
   ash.jpg     the Tan Ash swatch      -> rothler_ash.jpg     grain running up the image
-  fabric.jpg  the Alcala Wheat swatch -> rothler_fabric.jpg  about a foot of cloth
 each with a normal map (_n) for its relief.
   ~/.cache/duncaster-tools/pyenv/bin/python tools/make_rothler.py <folder with the three photos, 2000 px>"""
 import pathlib, sys, numpy as np
@@ -40,4 +39,3 @@ round_ = np.abs(np.sin(np.pi * 16 * (np.arange(c.shape[1]) + 0.5) / c.shape[1]))
 save('rothler_cord', c, (512, 1024), round_ * 0.35 + relief(c, 14) * 1.6, 5.0)
 # ash and cloth
 a = even(wrap(wrap(load('ash.jpg')[20:-20, 20:-20], 260, 0), 260, 1), 220, 0.8); save('rothler_ash', a, (1024, 1024), relief(a, 20), 3.0)
-f = even(wrap(wrap(load('fabric.jpg')[20:-20, 20:-20], 160, 0), 160, 1), 130, 0.9); save('rothler_fabric', f, (1024, 1024), relief(f, 14), 2.4)

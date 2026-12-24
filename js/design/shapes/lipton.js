@@ -25,7 +25,7 @@ function textures() {
     x.filter = 'blur(2px)';
     for (let i = 0; i < 700; i++) {
       const a = Math.PI * (0.52 + Math.random() * 0.46), len = n * (0.4 + Math.random() * 0.8), dk = Math.random() < 0.5;
-      x.strokeStyle = dk ? 'rgba(60,28,8,1)' : 'rgba(226,168,98,1)'; x.globalAlpha = 0.07 + Math.random() * 0.16;
+      x.strokeStyle = dk ? 'rgba(60,32,14,1)' : 'rgba(196,144,88,1)'; x.globalAlpha = 0.07 + Math.random() * 0.16;
       x.lineWidth = 2 + Math.random() * 9; x.beginPath(); x.moveTo(ox, oy);
       const bend = (Math.random() - 0.5) * 0.5;
       for (let s = 0; s <= 1.0001; s += 0.04) { const aa = a + bend * s * s; x.lineTo(ox + Math.cos(aa) * len * s, oy - Math.sin(aa) * len * s * 0.55 + Math.sin(s * 9 + i * 0.7) * 7 * s); }
@@ -43,9 +43,9 @@ function textures() {
 
 function lipton(p) {
   const W = p.w, D = p.d, H = p.h, tx = textures();
-  const wood = new THREE.MeshStandardMaterial({ map: tx.straight, color: '#f2dcc6', roughness: 0.42, metalness: 0 });
-  const flute = new THREE.MeshStandardMaterial({ map: tx.straight, color: '#b08a6a', roughness: 0.6 });         // shadowed channels
-  const front = new THREE.MeshStandardMaterial({ map: tx.figure, color: '#f6e2cc', roughness: 0.32 });
+  const wood = new THREE.MeshStandardMaterial({ map: tx.straight, color: '#94a08c', roughness: 0.42, metalness: 0 });
+  const flute = new THREE.MeshStandardMaterial({ map: tx.straight, color: '#666e5e', roughness: 0.6 });         // shadowed channels
+  const front = new THREE.MeshStandardMaterial({ map: tx.figure, color: '#9c9c88', roughness: 0.32 });
   const brass = new THREE.MeshStandardMaterial({ color: '#d0a54c', metalness: 1, roughness: 0.28, envMapIntensity: 1.3 });
   const dark = new THREE.MeshStandardMaterial({ color: '#24160c', roughness: 0.9 });                              // drawer reveals
   const parts = new Map(), add = (geo, m, x, y, z, along) => {

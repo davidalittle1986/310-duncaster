@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade } from './common.js';
+import { mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade, cloth, sew } from './common.js';
 
 // Claremore counter stool (Pottery Barn; owner's product photos, front and three-quarter): a honey ash frame of
 // rounded-square posts. Front legs run straight up to the seat; the back legs kick out a little below the seat and
@@ -29,8 +29,8 @@ function claremore(p) {
   const g = new THREE.Group(), IN2 = IN;
   const W = Math.max(p.w, 19 * IN2), D = Math.max(p.d, 21 * IN2), seatTop = Math.max(p.h, 25 * IN2), H = 39 * IN2;
   const ash = woodMat('#e6c497', 0.5);
-  const linen = sheenFabric(fabric('linen', '#e9e3d7'), '#ffffff', 0.4);
-  const cordM = new THREE.MeshStandardMaterial({ map: cord(), roughness: 0.92 });
+  const linen = cloth('lr4_milo', { tone: 0.80, tint: [0.90, 0.94, 1.02], relief: 0.55 });   // 24 Dec 2026: a real linen weave, no longer blown out to white
+  const cordM = new THREE.MeshStandardMaterial({ map: cord(), bumpMap: cord(), bumpScale: 1.2, color: '#ddd2c0', roughness: 0.92 });
   const L = 1.4 * IN2, r = 0.45 * IN2;                    // post section and edge radius
   const frameTop = seatTop - 2.6 * IN2;                   // the seat pad sits on the frame
   const lx = W / 2 - L / 2 - 0.4 * IN2, fz = D / 2 - L / 2 - 0.6 * IN2, bz = -D / 2 + L / 2 + 1.6 * IN2;
@@ -85,7 +85,7 @@ function claremore(p) {
 
   // ivory linen seat pad, softly crowned, a little proud of the frame all round
   const pad = softBox(2 * lx + L + 0.5 * IN2, 2.6 * IN2, fz - bz + L + 0.6 * IN2, 0.9 * IN2, 0.45 * IN2, 0.15 * IN2, 0.1 * IN2);
-  put(g, fabricUV(pad, 3), linen, 0, frameTop + 1.3 * IN2, (fz + bz) / 2 + 0.2 * IN2);
+  put(g, sew(pad, 8), linen, 0, frameTop + 1.3 * IN2, (fz + bz) / 2 + 0.2 * IN2);
   return g;
 }
 

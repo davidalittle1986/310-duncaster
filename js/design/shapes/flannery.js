@@ -1,19 +1,13 @@
 import * as THREE from 'three';
-import { texCache, mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade } from './common.js';
+import { IN, put, cloth, sew } from './common.js';
 
-// Flannery performance rug: ivory flatweave with a fine slubbed stripe and a border band
-function flanneryTex() {
-  return texCache.flannery ||= canvasTex(1024, (x, n) => {
-    x.fillStyle = '#e8e2d4'; x.fillRect(0, 0, n, n);
-    for (let y = 0; y < n; y += 2) { const l = Math.random(); x.fillStyle = l < 0.4 ? 'rgba(255,255,255,0.35)' : l < 0.7 ? 'rgba(170,155,130,0.22)' : 'rgba(120,105,85,0.12)';
-      let xx = 0; while (xx < n) { const len = 20 + Math.random() * 160; if (Math.random() < 0.8) x.fillRect(xx, y, len, 2); xx += len; } }
-    x.strokeStyle = 'rgba(200,188,165,0.9)'; x.lineWidth = 10; x.strokeRect(34, 34, n - 68, n - 68);
-  });
-}
+// Flannery performance rug (Pottery Barn): ivory high-low ribs across the width with broken sand lines, a plain finer band
+// down each side and across the ends (24 Dec 2026: woven tile in place of the old stretched drawing)
 function flannery(p) {
-  const g = new THREE.Group();
-  const geo = new THREE.BoxGeometry(p.w, 0.04, p.d);
-  put(g, geo, new THREE.MeshStandardMaterial({ map: flanneryTex(), roughness: 1 }), 0, 0.02, 0);
+  const g = new THREE.Group(), m = cloth('flannery', { tone: 0.8, relief: 0.9, sheen: 0.1 }), T = 0.036, e = 5 * IN, s = 2.5 * IN;
+  const up = (w, d, x, z, tile) => { put(g, sew(new THREE.BoxGeometry(w, T, d), tile), m, x, T / 2, z).castShadow = false; };
+  up(p.w - 2 * s, p.d - 2 * e, 0, 0, 36);
+  for (const k of [-1, 1]) { up(p.w, e, 0, k * (p.d / 2 - e / 2), 15); up(s, p.d - 2 * e, k * (p.w / 2 - s / 2), 0, 15); }
   return g;
 }
 

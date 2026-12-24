@@ -5,10 +5,14 @@ export const V = {
 "data/design/camden_top_n.jpg": "2a1bf4be40",
 "data/design/corinna_fabric.jpg": "7a68b0f7ec",
 "data/design/corinna_fabric_n.jpg": "d794a268e2",
+"data/design/della.jpg": "b7f9a5d6a2",
+"data/design/della_n.jpg": "d0c05f177e",
 "data/design/dining_landscape.jpg": "cd829fa2f0",
 "data/design/edison_oak.jpg": "fb9f82aae9",
 "data/design/edison_oak_n.jpg": "e742be5690",
 "data/design/entry_details.jpg": "4af60148ce",
+"data/design/flannery.jpg": "44e8e6354c",
+"data/design/flannery_n.jpg": "0b444d8abf",
 "data/design/floors/avalon_beige.jpg": "aeac9bdb9d",
 "data/design/floors/carpet.jpg": "6209e53162",
 "data/design/floors/checker_stone.jpg": "f5bf54d1d3",
@@ -207,6 +211,8 @@ export const V = {
 "data/design/web/tex/t84.ktx2": "80fe6781ea",
 "data/design/web/tex/t85.ktx2": "44baefad1b",
 "data/design/web/tex/t86.ktx2": "5472a3c2bb",
-"data/design/web/tex/t9.ktx2": "472d83a185"
+"data/design/web/tex/t9.ktx2": "472d83a185",
+"data/design/wicker.jpg": "3d3d9b714d",
+"data/design/wicker_n.jpg": "5b2a1e4a97"
 };
 export const asset = p => (V[p] ? `${p}?v=${V[p]}` : p);

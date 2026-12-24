@@ -8,7 +8,7 @@ export { mat };
 // product name -> maker module (js/design/shapes/<module>.js, default export (p) => THREE.Group)
 const MAKERS = [[/encinitas/i, 'encinitas'], [/\bhito\b/i, 'hito'], [/\bremmy\b/i, 'remmy'], [/\bcamden\b.*coffee/i, 'camden'],
   [/\bpearce\b/i, 'pearce'], [/\bthornton\b/i, 'thornton'], [/\bclaremore\b/i, 'claremore'], [/\bvintners\b/i, 'vintners'],
-  [/\bpomona\b/i, 'pomona'], [/\bwebb\b.*sideboard/i, 'webb'], [/\bflannery\b/i, 'flannery'], [/\bpippa\b/i, 'pippa'],
+  [/\bpomona\b/i, 'pomona'], [/\bwebb\b.*sideboard/i, 'webb'], [/\bflannery\b/i, 'flannery'], [/\bdella\b.*rug/i, 'della'], [/\bpippa\b/i, 'pippa'],
   [/\bcorinna\b/i, 'corinna'], [/\bedison\b.*table/i, 'edison'], [/\blipton\b/i, 'lipton'],
   [/\bziegler\b/i, 'ziegler'], [/\bbaldwin\b/i, 'baldwin'], [/\brothler\b/i, 'rothler']];
 const loaded = {}, loading = {};

@@ -133,7 +133,7 @@ function photoTex(url) {
 // a woven cloth: its picture and relief, toned so it reads in the room as the swatch does in the hand
 const clothCache = {};
 function cloth(name, { tone = 0.6, tint = [1, 1, 1], relief = 0.7, sheen = 0.2 } = {}) {
-  return clothCache[name] ||= new THREE.MeshPhysicalMaterial({ map: photoTex(`data/design/${name}.jpg`), normalMap: reliefMap(`data/design/${name}_n.jpg`), normalScale: new THREE.Vector2(relief, relief),
+  return clothCache[name + tone + tint] ||= new THREE.MeshPhysicalMaterial({ map: photoTex(`data/design/${name}.jpg`), normalMap: reliefMap(`data/design/${name}_n.jpg`), normalScale: new THREE.Vector2(relief, relief),
     color: new THREE.Color(...tint.map(k => k * tone)), roughness: 0.94, sheen, sheenRoughness: 0.8, sheenColor: new THREE.Color('#d9d3c6') });
 }
 // cloth cut square to every face, `tile` inches to the repeat: threads never smear round an edge, the panels meet at a seam

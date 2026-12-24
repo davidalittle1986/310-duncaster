@@ -13,9 +13,9 @@ function leather() {
   const map = canvasTex(512, (x, n) => {
     x.fillStyle = '#a99a7e'; x.fillRect(0, 0, n, n);
     for (let k = 0; k < 70; k++) {                      // pull-up: soft lighter and darker clouds
-      const r = 30 + Math.random() * 110, cx = Math.random() * n, cy = Math.random() * n, lite = Math.random() < 0.6;
+      const r = 70 + Math.random() * 120, cx = Math.random() * n, cy = Math.random() * n, lite = Math.random() < 0.6;
       const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      gr.addColorStop(0, lite ? 'rgba(222,212,190,0.10)' : 'rgba(120,104,80,0.07)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      gr.addColorStop(0, lite ? 'rgba(222,212,190,0.04)' : 'rgba(120,104,80,0.03)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       x.fillStyle = gr; x.fillRect(cx - r, cy - r, 2 * r, 2 * r);
     }
     for (let k = 0; k < 90; k++) {                      // fine creases and scuffs

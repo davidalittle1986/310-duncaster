@@ -27,7 +27,7 @@ function cordTex() {                                    // strands along u, 16 p
 function ziegler() {
   const g = new THREE.Group(), W = 19.5 * IN, D = 15.5 * IN, H = 27.5 * IN, L = 1.5 * IN;
   const oak = woodMat('#ffffff', 0.72); oak.color.setRGB(1.32, 1.24, 1.12);   // weathered oak: paler and greyer than the worn-oak photo
-  const cord = new THREE.MeshStandardMaterial({ map: cordTex(), bumpMap: cordTex(), bumpScale: 1.6, roughness: 0.95 });
+  const cord = new THREE.MeshStandardMaterial({ map: cordTex(), bumpMap: cordTex(), bumpScale: 1.6, color: '#d8ccb8', roughness: 0.95 });
   const lx = W / 2 - L / 2, lz = D / 2 - L / 2, rt = H - 0.45 * IN;      // leg centres; seat rail top under the cord
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(g, rbox(L, rt, L, 0.12 * IN), oak, sx * lx, rt / 2, sz * lz, 'y');
   const R = 1.25 * IN;                                  // seat rails
@@ -42,7 +42,7 @@ function ziegler() {
 
   // the weave: three bands each way. A band runs over the seat, round the rail and down its outside; along its length
   // it rises where it crosses over and dips where it passes under, and the seat sags a little to the middle
-  const T = 0.28 * IN, gap = 0.35 * IN, top = rt + T;
+  const T = 0.28 * IN, gap = 0.1 * IN, top = rt + T;
   const band = (along, c, w) => {                       // along 'x' (across the width) or 'z'; c = centre across; w = width
     const half = along === 'x' ? W / 2 + 0.15 * IN : D / 2 + 0.15 * IN, other = along === 'x' ? D / 2 : W / 2;
     const n = 64, pts = [], uvs = [], idx = [], rows = 5;
@@ -77,6 +77,7 @@ function ziegler() {
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); geo.setIndex(idx); geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, cord); m.castShadow = m.receiveShadow = true; m.material.side = THREE.DoubleSide; g.add(m);
   };
+  put(g, rbox(W - 2 * IN, 0.1 * IN, D - 2 * IN, 0.04 * IN, 1), cord, 0, top - 0.75 * IN, 0);   // the under layer, so no daylight shows between bands
   const bw = (span, k) => (span - gap * (k + 1)) / k;
   for (let i = 0; i < 3; i++) {
     const wz = bw(D, 3), cz = -D / 2 + gap + wz / 2 + i * (wz + gap); band('x', cz, wz);
