@@ -12,6 +12,7 @@ import { PAINT, modelPaint, MODEL_FLOOR, MODEL_CABINET } from './finishes.js';
 import { buildSconces } from './sconces.js';
 import { castStone, doorAndPlaque, takeBrick, porchBrick, PORCH_UV } from './entry.js';
 import { buildOutdoorShower } from './outdoorshower.js';
+import { buildDiningArt } from './diningart.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
@@ -1055,6 +1056,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     add(castStone(), new THREE.MeshStandardMaterial({ map: st, bumpMap: st, bumpScale: 0.6, vertexColors: true, roughness: 0.82, clippingPlanes: [clip] }));
     add(doorAndPlaque(), new THREE.MeshStandardMaterial({ name: 'EntryDetails', map: exteriorTex('entry_details'), vertexColors: true, roughness: 0.55, clippingPlanes: [clip] }));
     g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
+  // owner, 24 Dec 2026: their landscape on the dining room's front wall (js/design/diningart.js)
+  root.add(buildDiningArt(clip, exteriorTex('dining_landscape')));
   { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
   { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
   // owner, 19 Dec 2026: the garage's third bay closed off - a wall with a pair of doors and an 8 ft cabinet either side

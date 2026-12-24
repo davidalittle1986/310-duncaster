@@ -5,6 +5,7 @@ export const V = {
 "data/design/camden_top_n.jpg": "2a1bf4be40",
 "data/design/corinna_fabric.jpg": "7a68b0f7ec",
 "data/design/corinna_fabric_n.jpg": "d794a268e2",
+"data/design/dining_landscape.jpg": "cd829fa2f0",
 "data/design/edison_oak.jpg": "fb9f82aae9",
 "data/design/edison_oak_n.jpg": "e742be5690",
 "data/design/entry_details.jpg": "4af60148ce",
