@@ -25,6 +25,7 @@ import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN, triplanar } from './island.js';
 import { buildPantrySink } from './sinks.js';
 import { buildGarageBay } from './garagebay.js';
 import { buildOutdoorKitchen } from './outdoorkitchen.js';
+import { buildRange } from './range.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -147,9 +148,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const name = key || o.parent?.name || o.name;
     const conv = m => {
       if (/PoolWater/i.test(m.name) || /^Pool_Water/.test(name)) {   // the pool: clear turquoise over the baked pebble finish
-        // owner, 13 Dec 2026 (pool renderings V8): a deep clear blue over a blue-grey pebble finish, rippled
+        // owner, 13 Dec 2026 (pool renderings V8): a deep clear blue over a blue-grey pebble finish, rippled; 24 Dec 2026: darker
         const rip = rippleNormal();
-        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#3ab7f2', emissive: '#1489d2', emissiveIntensity: 0.6, transparent: true, opacity: 0.6, toneMapped: false,   // AgX would wash it grey
+        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#1b6492', emissive: '#0a4a70', emissiveIntensity: 0.6, transparent: true, opacity: 0.7, toneMapped: false,   // AgX would wash it grey
           roughness: 0.05, metalness: 0, envMapIntensity: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.55, 0.55), depthWrite: false, clippingPlanes: [clip] });
       }
       if (/^fin_brass/.test(m.name)) {                // lacquered brass: lit live (thin parts bake badly), shiny
@@ -587,6 +588,15 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   if (vf) {
     const bb = new THREE.Box3().setFromObject(vf);
     root.getObjectByName('Veranda_Firebox')?.removeFromParent(); vf.visible = false;
+    // owner, 24 Dec 2026: the firebox is open toward the pool too. The model's 20 in brick post, buried in the column's back
+    // corner, closed that side; on site the column is one mass (owner's photos), so the post goes and the stone runs back to its line
+    let back = bb.min.x;
+    { const v = new THREE.Vector3(), hit = []; root.traverse(o => { if (o.isMesh && /^(SlurryBrick|WhiteInterior)/.test(o.material?.name || '')) hit.push(o); });
+      for (const o of hit) { const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];
+        for (let t = 0; t < idx.length; t += 3) { const q = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld).clone());
+          if (q.every(p => p.x > -0.6 && p.x < 1.2 && p.z > -56.65 && p.z < -54.85)) q.forEach(p => { back = Math.min(back, p.x); }); else keep.push(idx[t], idx[t + 1], idx[t + 2]); }
+        if (keep.length < idx.length) { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(gm.attributes)) ng.setAttribute(n, at); ng.setIndex(keep); o.geometry = ng; } } }
+    bb.min.x = back;
     const fp = verandaFireplace(bb, clip, artTex()); fp.scale.setScalar(FT); fp.userData.veranda = true; root.add(fp);
     // owner, 19 Dec 2026: an outdoor kitchen in the opening between the house's corner pier and the column (js/design/outdoorkitchen.js)
     const vfl = root.getObjectByName('Veranda_Floor');
@@ -631,8 +641,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
           m.rotation.x = -Math.PI / 2; m.position.set((dam.min.x + 0.25 + water.max.x) / 2, water.max.y + 0.01, (za + zb) / 2); m.renderOrder = 2; g.add(m); };
         const spaAtMin = Math.abs(dam.min.z - water.min.z) < 0.5;        // the spa sits in the corner the dam tile wraps
         const zd = spaAtMin ? dam.max.z : dam.min.z;
-        if (spaAtMin) { tint(water.min.z, zd, '#0a3a74', 0.32); tint(zd, water.max.z, '#bfeaf5', 0.3); }
-        else { tint(zd, water.max.z, '#0a3a74', 0.32); tint(water.min.z, zd, '#bfeaf5', 0.3); }
+        if (spaAtMin) { tint(water.min.z, zd, '#0a3a74', 0.32); tint(zd, water.max.z, '#b4c6d4', 0.42); }
+        else { tint(zd, water.max.z, '#0a3a74', 0.32); tint(water.min.z, zd, '#b4c6d4', 0.42); }
         // owner, 13 Dec 2026: the spa's corner towards the pool is curved, not square - the dam is rebuilt with a rounded
         // corner (renderings: "U shaped bench, rounded edge")
         if (spaAtMin) { ph.children.filter(o => /^SpaDamTile/.test(o.material?.name || '')).forEach(o => o.removeFromParent()); g.add(spaDam(dam, clip)); }
@@ -707,6 +717,9 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.01, 32), new THREE.MeshStandardMaterial({ color: '#b58c4c', metalness: 0.85, roughness: 0.32, clippingPlanes: [clip] }));
     dr.position.set((x0 + x1) / 2, 2.33 + 0.012, (z0 + z1) / 2 + 0.1); sg.add(dr);
     sg.scale.setScalar(FT); sg.userData.veranda = true; root.add(sg); }
+  // owner, 24 Dec 2026: the range is the 60 in - out go the 48 in one and the fillers either side of it (js/design/range.js)
+  { const out = []; root.traverse(o => { if (/^(Wolf_Range|Range_Fillers)/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent());
+    const rg = buildRange(clip, { xWall: 33.45, z0: -31.40, z1: -26.40 }); rg.scale.setScalar(FT); rg.userData.veranda = true; root.add(rg); }
   { const TILE = 2 / FT, v = new THREE.Vector3(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), fn = new THREE.Vector3();
     const stones = []; root.traverse(o => { if (o.isMesh && /^fin_stone__/.test(o.material?.name || '')) stones.push(o); });
     const worldUV = o => { if (o.geometry.index) o.geometry = o.geometry.toNonIndexed(); else o.geometry = o.geometry.clone();
@@ -716,30 +729,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
         for (let k = 0; k < 3; k++) { const p = ps[k]; const [a, b] = ay >= ax && ay >= az ? [p.x, p.z] : ax >= az ? [p.z, p.y] : [p.x, p.y];
           U.setXY(t + k, a / TILE, b / TILE); } }
       U.needsUpdate = true; };
-    // the lightmap UV at a point on a stone top, for new pieces to read the counter's light
-    const topUV1 = (x, z) => { for (const o of stones) { const g = o.geometry, P = g.attributes.position, U1 = g.attributes.uv1; if (!U1) continue;
-        const ix = g.index ? g.index.array : null, cnt = ix ? ix.length : P.count;
-        for (let t = 0; t < cnt; t += 3) { const id = [0, 1, 2].map(k => (ix ? ix[t + k] : t + k)), ps = id.map(i => v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).clone());
-          if (!ps.every(p => Math.abs(p.y - 3.05) < 0.01)) continue;
-          const [A, B, C] = ps.map(p => [p.x, p.z]), d = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]); if (Math.abs(d) < 1e-9) continue;
-          const l1 = ((B[1] - C[1]) * (x - C[0]) + (C[0] - B[0]) * (z - C[1])) / d, l2 = ((C[1] - A[1]) * (x - C[0]) + (A[0] - C[0]) * (z - C[1])) / d, l3 = 1 - l1 - l2;
-          if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
-          return { o, uv: [0, 1].map(k => l1 * U1.getComponent(id[0], k) + l2 * U1.getComponent(id[1], k) + l3 * U1.getComponent(id[2], k)) }; } }
-      return null; };
-    // the range's left filler had no top: Taj Mahal from the counter's end (z -31.32) to the range's side (z -30.89)
-    const src = topUV1(32.4, -31.6);
-    for (const o of stones) worldUV(o);
-    if (src) { const o = src.o, bx = new THREE.BoxGeometry(33.45 - 31.10, 3.05 - 2.92, 31.32 - 30.89).toNonIndexed();
-      bx.translate((31.10 + 33.45) / 2, (2.92 + 3.05) / 2, -(31.32 + 30.89) / 2);
-      const n = bx.attributes.position.count, g = new THREE.BufferGeometry();
-      for (const [k, at] of Object.entries(o.geometry.attributes)) {
-        if (k === 'position' || k === 'normal') { g.setAttribute(k, bx.attributes[k].clone()); continue; }
-        const arr = new Float32Array(n * at.itemSize); if (k === 'uv1') for (let i = 0; i < n; i++) { arr[2 * i] = src.uv[0]; arr[2 * i + 1] = src.uv[1]; }
-        g.setAttribute(k, new THREE.BufferAttribute(arr, at.itemSize)); }
-      if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-      g.applyMatrix4(o.matrixWorld.clone().invert());
-      const m = new THREE.Mesh(g, o.material); m.name = 'Range_FillerTop'; m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
-      o.parent.add(m); m.updateMatrixWorld(true); worldUV(m); } }
+    // the counters stop at the range's sides: they ran 1 in into its opening, over the fillers
+    for (const o of stones) { if (!/^Kitchen_RangeWall/.test(o.name)) continue; const g = o.geometry.clone(), P = g.attributes.position, inv = o.matrixWorld.clone().invert(); let n = 0;
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (v.y < 2.9 || v.y > 3.07) continue;
+        const to = Math.abs(v.z + 31.32) < 0.03 ? -0.085 : Math.abs(v.z + 26.48) < 0.03 ? 0.085 : 0; if (!to) continue;
+        v.z += to; v.applyMatrix4(inv); P.setXYZ(i, v.x, v.y, v.z); n++; }
+      if (n) o.geometry = g; }
+    for (const o of stones) worldUV(o); }
   // owner, 15 Dec 2026 (second pass): the range wall's subway tile - 3 x 6 in running bond - in a white close to the Taj Mahal,
   // one continuous field from end to end: the model's tile (its own blocks, rows stepping at the hood's sides, a warm bake)
   // gives way to a single sheet whose bond is laid from world position, so every row runs straight through
@@ -1010,7 +1006,8 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       // (owner, 14 Dec 2026: the flat unlit patch read as lighter strips)
       const xe = 27.81 + ISLAND_DX;
       growFloor('Floor__kitchen_1', [[xe - 0.05, -34.6, 27.85, -23.8, [27.95, -1e9, 1e9, 1e9]],
-        [24.09, -34.6, xe - 0.05, -(ISLAND_ZS_PLAN - 0.02), [-1e9, -1e9, 1e9, -34.75]]], null, true);
+        [24.09, -34.6, xe - 0.05, -(ISLAND_ZS_PLAN - 0.02), [-1e9, -1e9, 1e9, -34.75]],
+        [30.6, -31.4, 33.4, -26.4, [-1e9, -1e9, 30.55, 1e9]]], null, true);   // and under the 60 in range, where the old one's feet are baked in
       eg.scale.setScalar(FT); eg.userData.veranda = true; root.add(eg);
       // owner, 14 Dec 2026: a 3 cm thick, 3 in deep Taj Mahal ledge along the range wall where the subway tile meets the
       // stone backsplash (top of the backsplash y 3.88, tile face x 33.39, between the talls z -34.05..-23.70)
@@ -1520,7 +1517,7 @@ function spaDam(dam, clip) {
 function poolExtras(water, dam, clip) {
   const g = new THREE.Group(), cp = { clippingPlanes: [clip] }, wy = water.max.y;
   const X0 = water.min.x, X1 = water.max.x, Z0 = water.min.z, Z1 = water.max.z, xd = dam.isEmpty() ? X1 : dam.min.x, zd = dam.isEmpty() ? Z0 : dam.max.z;
-  const ct = causticTex(), cm = new THREE.MeshBasicMaterial({ map: ct, color: '#9fe6ff', transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, ...cp });
+  const ct = causticTex(), cm = new THREE.MeshBasicMaterial({ map: ct, color: '#a8d0e8', transparent: true, opacity: 0.06, blending: THREE.AdditiveBlending, depthWrite: false, ...cp });
   const planes = [];
   const pl = (xa, xb, za, zb, y) => { const q = new THREE.PlaneGeometry(xb - xa, zb - za); q.rotateX(-Math.PI / 2); q.translate((xa + xb) / 2, y, (za + zb) / 2);
     const P = q.attributes.position, uv = q.attributes.uv; for (let i = 0; i < P.count; i++) uv.setXY(i, P.getX(i) / 2.2, P.getZ(i) / 2.2); planes.push(q); };
@@ -1563,7 +1560,8 @@ function causticTex() {
   for (let i = 0; i < 26; i++) pts.push([r() * S, r() * S]);
   const all = []; for (const [x, y] of pts) for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) all.push([x + dx, y + dy]);
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-    let d1 = 1e9, d2 = 1e9; for (const [px, py] of all) { const d = (px - x) ** 2 + (py - y) ** 2; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
+    const w = 2 * Math.PI / S, X = x + 7 * Math.sin(w * 3 * y + 1) + 4 * Math.sin(w * 7 * y), Y = y + 7 * Math.sin(w * 3 * x + 2) + 4 * Math.sin(w * 8 * x + 1);   // bent, so it reads as light rather than tiles
+    let d1 = 1e9, d2 = 1e9; for (const [px, py] of all) { const d = (px - X) ** 2 + (py - Y) ** 2; if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; }
     const e = Math.sqrt(d2) - Math.sqrt(d1), v = Math.max(0, 1 - e / 9) ** 2.6, i = 4 * (y * S + x);
     img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.round(255 * v); img.data[i + 3] = 255;
   }
@@ -2534,26 +2532,23 @@ function chopStone() {
 }
 
 // firebrick in a herringbone, 2 ft square tile: a soft grey (owner, 13 Dec 2026: the firebox reads greyer)
-function herringbone() {
-  const S = 512, cv = document.createElement('canvas'); cv.width = cv.height = S;
-  const c = cv.getContext('2d'), r = rand(77), L = S / 2 / 2.67 * 2.2, w = L / 3.2;
-  c.fillStyle = '#9d9a95'; c.fillRect(0, 0, S, S);
-  const cw = L / Math.SQRT2;
-  for (let col = -1; col * cw < S + cw; col++) {
-    const cx = col * cw + cw / 2, a = (col % 2 ? -1 : 1) * Math.PI / 4;
-    c.save(); c.beginPath(); c.rect(col * cw, 0, cw, S); c.clip();
-    for (let yy = -2 * L; yy < S + 2 * L; yy += w * Math.SQRT2) {
-      c.save(); c.translate(cx, yy); c.rotate(a);
-      const v = 196 + Math.floor(r() * 26), tone = `rgb(${v},${v - 3},${v - 8})`;
-      c.fillStyle = tone; c.fillRect(-L / 2 + 1.5, -w / 2 + 1.5, L - 3, w - 3);
-      c.fillStyle = 'rgba(80,78,74,0.1)'; for (let i = 0; i < 25; i++) c.fillRect(-L / 2 + r() * L, -w / 2 + r() * w, 2, 2);
-      c.restore();
-    }
-    c.restore();
+// a true herringbone: 9 x 2 1/4 in bricks interlocked end to side, laid on the diagonal (the owner's site photos)
+function brickTile(at, seed) {
+  const S = 512, N = 8, k = S / N, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const c = cv.getContext('2d'), r = rand(seed); c.fillStyle = '#96938e'; c.fillRect(0, 0, S, S);
+  for (const [x, y, w, h] of at(N)) {
+    const v = 198 + Math.floor(r() * 24), sp = Array.from({ length: 60 }, () => [r(), r(), r()]);
+    for (const dx of [0, -S]) for (const dy of [0, -S]) { const X = x * k + dx, Y = y * k + dy, W = w * k, H = h * k; if (X + W < 0 || Y + H < 0) continue;
+      c.fillStyle = `rgb(${v},${v - 3},${v - 8})`; c.fillRect(X + 3, Y + 3, W - 6, H - 6);
+      for (const [a, b, d] of sp) { c.fillStyle = d < 0.5 ? 'rgba(80,78,74,0.10)' : 'rgba(255,255,255,0.12)'; c.fillRect(X + 4 + a * (W - 11), Y + 4 + b * (H - 11), 3, 3); } }
   }
-  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
+  const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+function herringbone() {
+  const t = brickTile(N => { const n = N / 2, out = []; for (let y = 0; y < N; y++) { out.push([y % N, y, n, 1]); out.push([y, (y + 1) % N, 1, n]); } return out; }, 77);
+  t.repeat.setScalar(2 / 1.5); t.rotation = Math.PI / 4; return t;              // callers lay it on a 2 ft tile; it repeats every 18 in
+}
+const firebrickFloor = () => brickTile(N => { const out = []; for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 4) out.push([x + (y % 4 ? 2 : 0), y, 4, 2]); return out; }, 78);
 
 // a box with UVs in world feet (u, v per face from the two in-plane axes), so stone runs on across neighbouring boxes
 function worldBox(x0, x1, y0, y1, z0, z1, scale) {
@@ -2774,29 +2769,35 @@ function verandaFireplace(bb, clip, art) {
   const hb = herringbone(), brickM = new THREE.MeshStandardMaterial({ map: hb, roughness: 0.9, clippingPlanes: [clip] });
   const add = (geo, m) => { const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true; g.add(o); return o; };
   const S4 = 6.5, box = (a, b, c, d, e, f, m = stoneM, sc = S4) => add(worldBox(a, b, c, d, e, f, sc), m);
-  // heights from the photo (column ~10 ft): hearth 1.5, firebox to 3.4, niche 4.7-7.0
-  const hearth = 1.5, fbTop = 3.4, nB = 4.7, nT = 7.0;
-  const fbW = 0.66 * W, fbD = 1.35, pier = (W - fbW) / 2;
+  // read off the owner's site photos against the 34 in tall TV recess: hearth 1.5, the opening to 3.95, the recess ~5.0-7.6.
+  // The firebox is a corner opening (owner, 24 Dec 2026): a pier on the house side only, open to the front and to the pool,
+  // the stone above carried over the corner on its steel
+  const hearth = 1.5, fbTop = 3.95, nB = 5.15, nT = 7.45;
+  const pier = 0.95, fbD = 1.6, xb0 = x1 - fbD, zP = zB - pier, h0 = hearth + 0.04;
   box(x0, x1, y0, hearth - 0.12, zA, zB);                                        // hearth base
-  box(x0, x1 + 0.2, hearth - 0.12, hearth + 0.04, zA - 0.04, zB + 0.04, ledgeM);  // projecting stone ledge
-  box(x0, x1, hearth + 0.04, fbTop, zA, zA + pier); box(x0, x1, hearth + 0.04, fbTop, zB - pier, zB);   // firebox piers
-  box(x0, x1 - fbD, hearth + 0.04, fbTop, zA + pier, zB - pier);                 // behind the firebox
+  box(x0, 1.2, 0.004, 0.018, zA - 0.43, zA, ledgeM); box(x0, 31.08, -0.07, 0.012, zA - 0.46, zA - 0.425, ledgeM);
+  box(x0 - 0.05, x0 + 0.01, -0.07, 0.012, zA - 0.46, zB, ledgeM);   // stone where the post stood, and along the slab's edge
+  box(xb0 - 0.02, x1 + 0.2, hearth - 0.12, h0, zA - 0.2, zB + 0.04, ledgeM);      // projecting stone ledge, round the corner
+  box(x0, xb0 - 0.02, hearth - 0.12, h0, zA, zB);
+  box(x0, x1, h0, fbTop, zP, zB);                                                // the house-side pier
+  box(x0, xb0, h0, fbTop, zA, zP);                                               // behind the firebox
   // owner, 15 Dec 2026: the TV is set into the stone - a shallow niche just larger than its frame
   const tvW = 44.6 / 12, tvH = 25.8 / 12, ty = (nB + nT) / 2, fr = 2.2 / 12, nd = 2.5 / 12, nz0 = zc - tvW / 2 - fr - 0.04, nz1 = zc + tvW / 2 + fr + 0.04;
   const ny0 = ty - tvH / 2 - fr - 0.04, ny1 = ty + tvH / 2 + fr + 0.04;
   box(x0, x1, fbTop, ny0, zA, zB); box(x0, x1, ny1, y1, zA, zB);
   box(x0, x1, ny0, ny1, zA, nz0); box(x0, x1, ny0, ny1, nz1, zB); box(x0, x1 - nd, ny0, ny1, nz0, nz1);
-  // firebox lining: herringbone back and sides, a smooth stone floor
-  const fx = x1 - fbD + 0.01, h0 = hearth + 0.04, za = zA + pier + 0.01, zb = zB - pier - 0.01;
-  box(fx, fx + 0.02, h0, fbTop, za, zb, brickM, 2);
-  box(fx, x1 - 0.02, h0, fbTop, za, za + 0.02, brickM, 2); box(fx, x1 - 0.02, h0, fbTop, zb - 0.02, zb, brickM, 2);
-  // soft smoke shadow inside the top of the opening
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(fbW - 0.04, fbTop - h0), new THREE.MeshBasicMaterial({
-    transparent: true, depthWrite: false, clippingPlanes: [clip], map: (() => {
-      const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const c = cv.getContext('2d');
-      const gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(40,32,24,0.55)'); gr.addColorStop(0.45, 'rgba(40,32,24,0.12)'); gr.addColorStop(1, 'rgba(40,32,24,0)');
-      c.fillStyle = gr; c.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); })() }));
-  sm.rotation.y = Math.PI / 2; sm.position.set(fx + 0.04, (h0 + fbTop) / 2, zc); g.add(sm);
+  // firebox lining: herringbone back and house side, a firebrick floor and soffit
+  const fx = xb0 + 0.01, zE = zA + 0.33, floorM = new THREE.MeshStandardMaterial({ map: firebrickFloor(), roughness: 0.9, clippingPlanes: [clip] });
+  box(fx, fx + 0.02, h0, fbTop, zE, zP, brickM, 2); box(fx, x1 - 0.33, h0, fbTop, zP - 0.02, zP, brickM, 2);
+  box(fx, x1 - 0.1, h0, h0 + 0.015, zA + 0.1, zP, floorM, 1.5);
+  box(fx, x1 - 0.33, fbTop - 0.012, fbTop, zE, zP, floorM, 1.5);
+  // soft smoke shadow inside the top of the opening, on both lined walls
+  const smM = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, clippingPlanes: [clip], map: (() => {
+    const cv = document.createElement('canvas'); cv.width = 4; cv.height = 64; const c = cv.getContext('2d');
+    const gr = c.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(40,32,24,0.5)'); gr.addColorStop(0.45, 'rgba(40,32,24,0.12)'); gr.addColorStop(1, 'rgba(40,32,24,0.04)');
+    c.fillStyle = gr; c.fillRect(0, 0, 4, 64); return new THREE.CanvasTexture(cv); })() });
+  const sm = new THREE.Mesh(new THREE.PlaneGeometry(zP - zA, fbTop - h0), smM); sm.rotation.y = Math.PI / 2; sm.position.set(fx + 0.03, (h0 + fbTop) / 2, (zA + zP) / 2); g.add(sm);
+  const sm2 = new THREE.Mesh(new THREE.PlaneGeometry(fbD, fbTop - h0), smM); sm2.rotation.y = Math.PI; sm2.position.set(xb0 + fbD / 2, (h0 + fbTop) / 2, zP - 0.03); g.add(sm2);
   // owner, 13 Dec 2026: a Samsung Frame TV in the niche, like the living room's - oak frame, art mode. The niche is
   // ~4.0 x 2.3 ft, so the 50" model (44.6 x 25.8 in with its frame) is the size that fits
   // in a white oak frame, its face an inch back from the stone
@@ -2806,11 +2807,5 @@ function verandaFireplace(bb, clip, art) {
   scr.rotation.y = Math.PI / 2; scr.position.set(xs, ty, zc); g.add(scr);
   box(xb, xs - 0.005, ty - tvH / 2, ty + tvH / 2, zc - tvW / 2, zc + tvW / 2, walM, 1);
   for (const f of tvFrame(xs, x1 - 1 / 12, ty, zc, tvW, tvH, fr)) add(f, walM);
-  for (const zz of [zA + pier, zB - pier]) {               // shade the firebox returns
-    for (const [xa, ya, yb, d] of [[x1 - fbD, h0, fbTop, fbD]]) {
-      const q = new THREE.Mesh(new THREE.PlaneGeometry(d, yb - ya), new THREE.MeshBasicMaterial({ color: '#3a3024', transparent: true, opacity: 0.16, depthWrite: false, clippingPlanes: [clip] }));
-      q.position.set(xa + d / 2, (ya + yb) / 2, zz + (zz < zc ? 0.006 : -0.006)); g.add(q);
-    }
-  }
   return g;
 }

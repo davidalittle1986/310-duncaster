@@ -17,7 +17,7 @@ const TRASH = 28, DOOR = 18.5, COMBO = 30.5, GW = 32, END = 3.5;   // the fronts
 let GS0, GS1, SINK;                            // the griddle's housing along the run; the sink's rim and bowl (in) - set per run
 
 let brushed = null, panelTex = null;
-function brushedMap() {                        // fine horizontal brushing
+export function brushedMap() {                        // fine horizontal brushing
   if (brushed) return brushed;
   const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c = cv.getContext('2d');
   c.fillStyle = '#cfd1d2'; c.fillRect(0, 0, 256, 256);
