@@ -4,7 +4,7 @@ import { asset } from './assets.js';
 import { FLOORS, PAINTS, roomFinish, FINISH_LINKS } from './finishes.js';
 import { fmtFtIn, fmtIn, hits } from './geom.js';
 import { checkToken, state, snapshot, commit, uid, shrinkImage, dominantColor, listSchemes, readScheme, load, blankScheme,
-  saveScheme, token, setToken, slugify, CLOUD } from './store.js';
+  saveScheme, pinNeeded, token, setToken, slugify, CLOUD } from './store.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -246,11 +246,25 @@ export function tokenForm(after) {
     setToken(v); closeModal(); toast('Token works — saving'); after?.(); };
 }
 
-export async function doSave() {
+// the PIN a locked design asks for on every save
+function pinForm(err = '') {
+  openModal(`
+    <h2>Enter PIN to save</h2>
+    <p>“${esc(state.scheme.name)}” is protected. To keep your changes without the PIN, use <b>Saved Designs → Save a copy as…</b></p>
+    <label class="field"><span>PIN</span><input id="p-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" style="-webkit-text-security:disc"></label>
+    <p class="err" id="p-err">${esc(err)}</p>
+    <div class="btns"><button class="pill-btn" id="p-cancel">Cancel</button><button class="pill-btn accent" id="p-ok">Save</button></div>`);
+  const box = $('#p-pin'), go = () => { const v = box.value.trim(); if (!v) { $('#p-err').textContent = 'Enter the PIN.'; return; } closeModal(); doSave(v); };
+  $('#p-cancel').onclick = closeModal; $('#p-ok').onclick = go;
+  box.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } }; box.focus();
+}
+
+export async function doSave(pin) {
   if (!CLOUD && !token()) return tokenForm(doSave);
+  if (pin === undefined && pinNeeded()) return pinForm();
   const btn = $('#save-btn'); btn.disabled = true;
-  try { await saveScheme(m => toast(m, 0)); toast(CLOUD ? `Saved “${state.scheme.name}” — it's on every device now.` : `Saved “${state.scheme.name}”. Others see it in about a minute.`); }
-  catch (e) { if (e.auth) { toast(e.message, 5000); tokenForm(doSave); } else toast(e.message, 6000); }
+  try { await saveScheme(m => toast(m, 0), pin); toast(CLOUD ? `Saved “${state.scheme.name}” — it's on every device now.` : `Saved “${state.scheme.name}”. Others see it in about a minute.`); }
+  catch (e) { if (e.pin) pinForm(e.message); else if (e.auth) { toast(e.message, 5000); tokenForm(doSave); } else toast(e.message, 6000); }
   finally { btn.disabled = false; }
 }
 

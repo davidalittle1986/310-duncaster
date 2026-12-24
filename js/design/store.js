@@ -150,7 +150,17 @@ async function hash(s) {
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function saveScheme(progress) {
+// designs that ask for a PIN on every save (owner, 24 Dec 2026), by the name being saved, so renaming another design to it
+// asks too. It stops accidental overwrites from the app; the database itself is open, so it is not real security
+const LOCKED = { 'david-s-design': '9fa74a68c6f222ecbb7ae55cdbe7fb3c483c7fccea0821757f9791de909da979' };
+export const pinNeeded = () => !!LOCKED[slugify(state.scheme.name)];
+async function pinOk(pin) {
+  const slug = slugify(state.scheme.name), buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`duncaster:${slug}:${pin || ''}`));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('') === LOCKED[slug];
+}
+
+export async function saveScheme(progress, pin) {
+  if (pinNeeded() && !(await pinOk(pin))) { const e = new Error('That PIN is not right — nothing was saved.'); e.pin = true; throw e; }
   if (CLOUD) {
     const sc = state.scheme;
     sc.slug = slugify(sc.name); sc.updated = new Date().toISOString();
