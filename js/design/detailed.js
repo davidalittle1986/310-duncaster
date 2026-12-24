@@ -26,6 +26,7 @@ import { buildPantrySink } from './sinks.js';
 import { buildGarageBay } from './garagebay.js';
 import { buildOutdoorKitchen } from './outdoorkitchen.js';
 import { buildRange } from './range.js';
+import { buildReededGlass } from './reedglass.js';
 import { asset } from './assets.js';
 
 const BASE = 'data/design/', WEB = BASE + 'web/';
@@ -150,7 +151,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (/PoolWater/i.test(m.name) || /^Pool_Water/.test(name)) {   // the pool: clear turquoise over the baked pebble finish
         // owner, 13 Dec 2026 (pool renderings V8): a deep clear blue over a blue-grey pebble finish, rippled; 24 Dec 2026: darker
         const rip = rippleNormal();
-        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#1b6492', emissive: '#0a4a70', emissiveIntensity: 0.6, transparent: true, opacity: 0.7, toneMapped: false,   // AgX would wash it grey
+        return new THREE.MeshStandardMaterial({ name: 'PoolWater', color: '#154e76', emissive: '#073a5b', emissiveIntensity: 0.6, transparent: true, opacity: 0.7, toneMapped: false,   // AgX would wash it grey
           roughness: 0.05, metalness: 0, envMapIntensity: 0.55, normalMap: rip, normalScale: new THREE.Vector2(0.55, 0.55), depthWrite: false, clippingPlanes: [clip] });
       }
       if (/^fin_brass/.test(m.name)) {                // lacquered brass: lit live (thin parts bake badly), shiny
@@ -717,6 +718,17 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.01, 32), new THREE.MeshStandardMaterial({ color: '#b58c4c', metalness: 0.85, roughness: 0.32, clippingPlanes: [clip] }));
     dr.position.set((x0 + x1) / 2, 2.33 + 0.012, (z0 + z1) / 2 + 0.1); sg.add(dr);
     sg.scale.setScalar(FT); sg.userData.veranda = true; root.add(sg); }
+  // owner, 24 Dec 2026: the reeded glass in the upper doors looked off - the model's was cream sticks over a black hole. The
+  // sticks mark each door's opening; in their place go panes of the real glass (js/design/reedglass.js)
+  { const panes = [], v = new THREE.Vector3(), out = []; root.updateMatrixWorld(true);
+    root.traverse(o => { if (o.isMesh && o.material?.name === 'fin_reed' && /^Kitchen_(SinkWall|RangeWall)/.test(o.name)) out.push(o); });
+    for (const o of out) { const P = o.geometry.attributes.position, z = /Sink/.test(o.name), pts = [];
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pts.push(z ? [v.x, v.y, v.z] : [v.z, v.y, v.x]); }
+      pts.sort((a, b) => a[0] - b[0]); let run = [];
+      const close = () => { if (run.length < 12) return; const c = k => run.map(q => q[k]), lo = k => c(k).reduce((a, b) => Math.min(a, b)), hi = k => c(k).reduce((a, b) => Math.max(a, b));
+        panes.push({ face: z ? 'z' : '-x', at: z ? hi(2) - 0.008 : lo(2) + 0.008, u0: lo(0) - 0.03, u1: hi(0) + 0.03, y0: lo(1) - 0.02, y1: hi(1) + 0.02 }); };
+      for (const q of pts) { if (run.length && q[0] - run[run.length - 1][0] > 0.12) { close(); run = []; } run.push(q); } close(); o.removeFromParent(); }
+    if (panes.length) { const rg = new THREE.Group(); rg.add(buildReededGlass(clip, panes)); rg.scale.setScalar(FT); rg.userData.veranda = rg.userData.ownDraw = true; root.add(rg); } }
   // owner, 24 Dec 2026: the range is the 60 in - out go the 48 in one and the fillers either side of it (js/design/range.js)
   { const out = []; root.traverse(o => { if (/^(Wolf_Range|Range_Fillers)/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent());
     const rg = buildRange(clip, { xWall: 33.45, z0: -31.40, z1: -26.40 }); rg.scale.setScalar(FT); rg.userData.veranda = true; root.add(rg); }
