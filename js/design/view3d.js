@@ -97,14 +97,33 @@ export function createView3d(host, plan) {
     t.colorSpace = THREE.SRGBColorSpace; texCache.set(src, t); } return texCache.get(src); };
   // furniture: shared templates (one draw per material per kind of piece), baked occlusion and contact shadows
   const furnisher = createFurnisher({ renderer, clip, redraw: () => (dirty = true) });
+  // pieces of the same kind (six dining chairs) draw together, one call per material for the lot; each piece's own group
+  // stays in `furn` for its place and its contact shadow (owner's design outgrew the draw budget, 24 Dec 2026)
+  const sets = new THREE.Group();
+  function drawTogether() {
+    const kinds = new Map();
+    for (const g of furn.children) { const m = g.children.find(o => o.isMesh && !o.userData.shadow); if (m) (kinds.get(m.geometry) || kinds.set(m.geometry, []).get(m.geometry)).push(g); }
+    for (const list of kinds.values()) {
+      if (list.length < 2) continue;
+      for (const m of list[0].children.filter(o => o.isMesh && !o.userData.shadow && !Array.isArray(o.material))) {
+        const k = new THREE.InstancedMesh(m.geometry, m.material, list.length); k.renderOrder = m.renderOrder; k.castShadow = m.castShadow; k.receiveShadow = m.receiveShadow;
+        list.forEach((g, i) => { g.updateMatrix(); const own = g.children.find(o => o.geometry === m.geometry); own.updateMatrix();
+          k.setMatrixAt(i, new THREE.Matrix4().multiplyMatrices(g.matrix, own.matrix)); g.remove(own); });
+        sets.add(k);
+      }
+    }
+    if (sets.children.length) furn.add(sets);
+  }
   function buildFurniture() {
     furn.clear();                                       // geometry belongs to the shared templates
+    for (const k of sets.children) k.dispose(); sets.clear();
     const photoFor = p => (['rug', 'round_rug', 'art', 'tv'].includes(p.type) ? tex(p.photo) : null);
     for (const g of furnisher.build(state.scheme.pieces, photoFor, buildFurniture)) {
       const p = state.scheme.pieces.find(q => q.id === g.userData.piece);
       g.position.copy(T(p.x, p.y, p.z || 0)); g.rotation.y = -p.rot * Math.PI / 180;
       furn.add(g);
     }
+    drawTogether();
     dirty = true;
   }
 
@@ -413,7 +432,7 @@ export function createView3d(host, plan) {
     clearMeasures, get mode() { return mode; }, snapshot,
     stats() { renderer.info.autoReset = true; renderer.render(scene, camera); const i = renderer.info;
       return { calls: i.render.calls, triangles: i.render.triangles, textures: i.memory.textures, geometries: i.memory.geometries,
-        detailed: !!detailed, upgraded, env: !!envRT, bakesPending: furnisher.pending, pieces: furn.children.length,
+        detailed: !!detailed, upgraded, env: !!envRT, bakesPending: furnisher.pending, pieces: furn.children.filter(g => g !== sets).length,
         shadows: furn.children.filter(g => g.children.some(c => c.userData.shadow)).length }; },
   };
 }
