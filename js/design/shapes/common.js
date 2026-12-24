@@ -76,8 +76,12 @@ const taperLeg = (r0, r1, h, seg = 12) => new THREE.CylinderGeometry(r0, r1, h, 
 // a soft upholstered block: a finely divided rounded box whose faces crown outward like a filled cushion
 // (top/bottom by `crown`, front/back by `belly`, sides a little), so light rolls over it instead of flat facets
 function softBox(w, h, d, r, crown = 0, belly = 0, side = 0) {
-  const n = k => Math.max(2, Math.round(k / (0.6 * IN)));
-  let g = new THREE.BoxGeometry(w, h, d, Math.min(40, n(w)), Math.min(40, n(h)), Math.min(40, n(d)));
+  // three steps round each edge, wide ones over the middle (owner, 24 Dec 2026: the detail goes where it shows)
+  const E = 3, n = k => Math.max(2, Math.min(9, Math.round((k - 2 * r) / (2.4 * IN)))), nw = n(w), nh = n(h), nd = n(d);
+  let g = new THREE.BoxGeometry(w, h, d, nw + 2 * E, nh + 2 * E, nd + 2 * E);
+  { const P = g.attributes.position, re = (v, half, m) => { const T = m + 2 * E, i = Math.round((v / (2 * half) + 0.5) * T), k = Math.min(i, T - i), sg = i < T / 2 ? -1 : 1;
+      return k < E ? sg * (half - r + r * Math.tan(Math.PI / 4 * (1 - k / E))) : (half - r) * (2 * (i - E) / m - 1); };
+    for (let i = 0; i < P.count; i++) P.setXYZ(i, re(P.getX(i), w / 2, nw), re(P.getY(i), h / 2, nh), re(P.getZ(i), d / 2, nd)); }
   g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
   const P = g.attributes.position, hx = w / 2, hy = h / 2, hz = d / 2, ix = hx - r, iy = hy - r, iz = hz - r, v = new THREE.Vector3();
   for (let i = 0; i < P.count; i++) {
@@ -112,11 +116,10 @@ function fabricUV(geo, k) {                              // box-projected UVs, k
   }
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return geo;
 }
-function spool(L, r0, r1, pitch = 1.3 * IN, seg = 14) {  // a bobbin-turned rod along +y from 0 to L
-  const n = Math.max(1, Math.round(L / pitch)), pts = [new THREE.Vector2(0.001, 0)];
-  for (let i = 0; i <= n * 10; i++) { const f = i / (n * 10), b = (f * n) % 1;
-    pts.push(new THREE.Vector2(r0 + (r1 - r0) * Math.pow(Math.sin(Math.PI * b), 0.55), f * L)); }
-  pts.push(new THREE.Vector2(0.001, L));
+function spool(L, r0, r1, pitch = 1.3 * IN, seg = 11) {  // a bobbin-turned rod along +y from 0 to L
+  const n = Math.max(1, Math.round(L / pitch)), pts = [new THREE.Vector2(0.001, 0)], B = [0, 0.09, 0.26, 0.5, 0.74, 0.91];
+  for (let i = 0; i < n; i++) for (const b of B) pts.push(new THREE.Vector2(r0 + (r1 - r0) * Math.pow(Math.sin(Math.PI * b), 0.55), (i + b) / n * L));
+  pts.push(new THREE.Vector2(r0, L), new THREE.Vector2(0.001, L));
   return new THREE.LatheGeometry(pts, seg);
 }
 const photoTexCache = {};
@@ -126,4 +129,40 @@ function photoTex(url) {
   return photoTexCache[url];
 }
 
-export { texCache, reliefMap, mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade };
+// ── upholstery in the owner's swatches (24 Dec 2026; tools/make_living_fabrics.py) ──
+// a woven cloth: its picture and relief, toned so it reads in the room as the swatch does in the hand
+const clothCache = {};
+function cloth(name, { tone = 0.6, tint = [1, 1, 1], relief = 0.7, sheen = 0.2 } = {}) {
+  return clothCache[name] ||= new THREE.MeshPhysicalMaterial({ map: photoTex(`data/design/${name}.jpg`), normalMap: reliefMap(`data/design/${name}_n.jpg`), normalScale: new THREE.Vector2(relief, relief),
+    color: new THREE.Color(...tint.map(k => k * tone)), roughness: 0.94, sheen, sheenRoughness: 0.8, sheenColor: new THREE.Color('#d9d3c6') });
+}
+// cloth cut square to every face, `tile` inches to the repeat: threads never smear round an edge, the panels meet at a seam
+function sew(geo, tile, { u0 = 0, v0 = 0, tileV = tile } = {}) {
+  const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, n = g.attributes.normal, uv = new Float32Array(p.count * 2), ku = 1 / (tile * IN), kv = 1 / (tileV * IN);
+  for (let i = 0; i < p.count; i += 3) { let x = 0, y = 0, z = 0; for (let k = i; k < i + 3; k++) { x += n.getX(k); y += n.getY(k); z += n.getZ(k); } const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+    for (let k = i; k < i + 3; k++) { const X = p.getX(k), Y = p.getY(k), Z = p.getZ(k); const [u, v] = ay >= ax && ay >= az ? [X, -Z] : az >= ax ? [z < 0 ? -X : X, Y] : [x < 0 ? Z : -Z, Y]; uv[2 * k] = u0 + u * ku; uv[2 * k + 1] = v0 + v * kv; } }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
+// a knife-edge pillow standing in the xy plane, w x h, `t` deep: plump in the middle, drawn in between its corners, with the
+// slack gathering toward them
+function pillow(w, h, t, tile, { u0 = 0.5, v0 = 0.5, tileV = tile, n = 14, seed = 1 } = {}) {
+  const pos = [], uv = [], idx = [], R = n + 1, e = a => Math.sign(a) * (1 - (1 - Math.abs(a)) ** 1.35);
+  for (const f of [1, -1]) for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+    const a = e(2 * i / n - 1), b = e(2 * j / n - 1), A = 1 - a * a, B = 1 - b * b, x = w / 2 * a * (1 - 0.055 * B * a * a), y = h / 2 * b * (1 - 0.055 * A * b * b);
+    const fold = 0.035 * t * Math.sin(5.2 * (a + b * f) + seed * 1.7) * Math.sin(4.4 * (a - b) + seed) * Math.min(1, 3 * A * B) * (1 - 0.5 * A * B);
+    pos.push(x, y, f * (t / 2 * Math.pow(A * B, 0.4) * (0.86 + 0.14 * A * B) + (A * B > 0 ? 0.004 + fold : 0)));
+    uv.push(u0 + f * x / (tile * IN), v0 + y / (tileV * IN)); }
+  for (const f of [0, 1]) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = f * R * R + j * R + i, b = a + 1, c = a + R, d = c + 1; if (f) idx.push(a, c, b, b, c, d); else idx.push(a, b, c, b, d, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+// the corded seam round a box cushion: a level ring w x d with corners of radius r
+function welt(w, d, r, cord = 0.17 * IN, tile = 8) {
+  const pts = [], S = 5, C = 4; for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, 1], [-1, -1, 2], [1, -1, 3]]) for (let k = 0; k <= C; k++) { const a = (a0 + k / C) * Math.PI / 2; pts.push([sx * (w / 2 - r) + r * Math.cos(a), sz * (d / 2 - r) + r * Math.sin(a), Math.cos(a), Math.sin(a)]); }
+  const pos = [], nor = [], uv = [], idx = [], n = pts.length; let len = 0;
+  for (let i = 0; i <= n; i++) { const p = pts[i % n], q = pts[(i + n - 1) % n]; if (i) len += Math.hypot(p[0] - q[0], p[1] - q[1]);
+    for (let j = 0; j <= S; j++) { const t = j / S * Math.PI * 2, c = Math.cos(t), s = Math.sin(t); pos.push(p[0] + p[2] * c * cord, s * cord, p[1] + p[3] * c * cord); nor.push(p[2] * c, s, p[3] * c); uv.push(len / (tile * IN), j / S * 0.13); } }
+  for (let i = 0; i < n; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+
+export { cloth, sew, pillow, welt, texCache, reliefMap, mat, box, cyl, LEG, edisonOak, woodUV, IN, canvasTex, fabric, fabricMat, woodMat, solid, put, rbox, taperLeg, softBox, sheenFabric, fabricUV, spool, photoTex, shade };

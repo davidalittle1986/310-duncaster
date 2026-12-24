@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { IN, photoTex, reliefMap, sheenFabric } from './common.js';
 
-// Rothler dining chair (Four Hands 242649-001; owner, 24 Dec 2026, for the dining room), in Tan Ash with an Alcala Wheat
-// seat, from the maker's front, side and back photos and its own swatches (tools/make_rothler.py). An ash frame: back
+// Rothler dining chair (Four Hands 242649-001; owner, 24 Dec 2026, for the dining room), in Tan Ash, the seat alone
+// reupholstered in the owner's blue floral linen (same day; tools/make_seat_print.py), the corded back as it came, from the maker's front, side and back photos and its own swatches (tools/make_rothler.py). An ash frame: back
 // posts that sweep from the feet through a knee at the seat and lean back into a mitred, softly rounded top rail, and
 // square-shouldered front legs let into the seat's corners. A thick tight seat rolls over all its edges. The back is twisted
 // paper cord, wrapped rather than caned: upright cords round both rails with a wide band running rail to rail over the
@@ -15,8 +15,9 @@ function mats() {
   M = {
     cord: new THREE.MeshStandardMaterial({ map: photoTex('data/design/rothler_cord.jpg'), color: '#ffffff', roughness: 0.88, ...n('cord', 0.9) }),
     ash: new THREE.MeshPhysicalMaterial({ map: photoTex('data/design/rothler_ash.jpg'), color: new THREE.Color(1.3, 1.3, 1.32), roughness: 0.5, clearcoat: 0.12, clearcoatRoughness: 0.45, ...n('ash', 0.5) }),
-    cloth: sheenFabric(photoTex('data/design/rothler_fabric.jpg'), '#f6eadd', 0.7, 'data/design/rothler_fabric_n.jpg'),
+    cloth: sheenFabric(photoTex('data/design/seat_print.jpg'), new THREE.Color(0.6, 0.645, 0.7), 0.6, 'data/design/seat_print_n.jpg'),
   };
+  M.cloth.sheen = 0.25; M.cloth.sheenColor.set('#9fb0b8');   // a flat printed linen: little bloom, so the slate blue stays deep
   return M;
 }
 const lerpT = (T, v) => {                                 // a smooth curve through [[at, value], ...]
@@ -105,11 +106,13 @@ function seat() {
   const R = 4 * (NC + NS), idx = [];
   for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < R; j++) { const a = i * R + j, b = i * R + (j + 1) % R; idx.push(a, a + R, b, b, a + R, b + R); }
   let g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(idx); g.computeVertexNormals();
-  g = g.toNonIndexed();                                    // smooth light, the cloth mapped square on to each face: threads run level round the sides
-  const p = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(p.count * 2);
-  for (let i = 0; i < p.count; i += 3) { let nx = 0, ny = 0, nz = 0; for (let k = 0; k < 3; k++) { nx += N.getX(i + k); ny += N.getY(i + k); nz += N.getZ(i + k); }
-    const ax = Math.abs(nx), ay = Math.abs(ny) * 1.0, az = Math.abs(nz);
-    for (let k = i; k < i + 3; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k); const [u, v] = ay >= ax && ay >= az ? [x, -z] : az >= ax ? [x, y] : [z, y]; uv[2 * k] = u * 1.05; uv[2 * k + 1] = v * 1.05; } }
+  g = g.toNonIndexed();                                    // smooth light. One cloth pulled down over every side: the print runs on over
+  const p = g.attributes.position, N = g.attributes.normal, uv = new Float32Array(p.count * 2);   // each edge, upright as seen from the front
+  const EY = 19.2 * IN, EX = 9.1 * IN, EF = 10.85 * IN, EB = -7.75 * IN, TILE = 24 * IN;          // the ring where top turns to side
+  for (let i = 0; i < p.count; i += 3) { let nx = 0, nz = 0, y3 = 0; for (let k = 0; k < 3; k++) { nx += N.getX(i + k); nz += N.getZ(i + k); y3 += p.getY(i + k) / 3; }
+    for (let k = i; k < i + 3; k++) { const x = p.getX(k), y = p.getY(k), z = p.getZ(k), d = EY - y; let u = x, v = -z;
+      if (y3 < EY) { if (Math.abs(nz) >= Math.abs(nx)) v = nz > 0 ? -(EF + d) : -EB + d; else u = Math.sign(nx) * (EX * (1 - 0.045 * Math.max(0, Math.min(1, (6 - z / IN) / 14))) + d); }
+      uv[2 * k] = 0.06 + u / TILE; uv[2 * k + 1] = 0.5 + v / TILE; } }
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
 }
 

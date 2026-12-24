@@ -17,7 +17,8 @@
   "https://www.potterybarn.com/products/pearce-square-upholstered-sofa-collection": {
     "img": "data/design/products/pearce.jpg",
     "title": "Pearce Square Arm Sofa",
-    "brand": "Pottery Barn"
+    "brand": "Pottery Barn",
+    "finish": "Bassett Milo linen 6446-0D, blue floral and denim stripe pillows"
   },
   "https://www.potterybarn.com/products/vintners-round-extendable-dining-table": {
     "img": "data/design/products/vintners.jpg",
@@ -66,12 +67,14 @@
   "https://www.bassettfurniture.com/pdp/living-chairs/pippa-accent-chair-with-spool-styled-wood-frame/68813.html": {
     "img": "data/design/products/pippa.jpg",
     "title": "Pippa Accent Chair",
-    "brand": "Bassett"
+    "brand": "Bassett",
+    "finish": "Green-olive grid weave with cream nubs, dark brown spool frame, sage chevron-stripe pillow"
   },
   "https://www.bassettfurniture.com/pdp/chairs-swivel-gliders/corinna-leather-slope-arm-swivel-glider-chair/68801.html": {
     "img": "data/design/products/corinna.jpg",
     "title": "Corinna Slope Arm Swivel Glider",
-    "brand": "Bassett"
+    "brand": "Bassett",
+    "finish": "Cream tweed, blue plaid and knotted stripe pillows"
   },
   "https://goodbonesfurniture.com/products/lipton-console-table": {
     "title": "Lipton 2 Drawer Console Table",
@@ -82,6 +85,6 @@
     "img": "data/design/products/rothler.jpg",
     "title": "Rothler Dining Chair",
     "brand": "Four Hands",
-    "finish": "Tan Ash / Alcala Wheat"
+    "finish": "Tan Ash, seat in blue floral linen"
   }
 }
