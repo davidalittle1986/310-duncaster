@@ -1,11 +1,13 @@
 // The kitchen range (owner, 24 Dec 2026: "the stove is the 60 in"): a Wolf 60 in dual-fuel range filling the 5'-0" opening
 // between the drawer bases, no fillers. The front is read off the designer's elevation, sheet 8: two equal 30 in ovens, ten
 // knobs with four buttons between the middle pair, a kick panel over legs. On top, six burners with an 11 in charbroiler
-// and an 11 in griddle in the wide centre section (Wolf DF60650CG). Red knobs as on the owner's first range.
+// and an 11 in griddle in the wide centre section (Wolf DF60650CG). The knobs are Wolf's brass ones (owner,
+// 24 Dec 2026).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { brushedMap } from './outdoorkitchen.js';
+import { BRASS, polished } from './hardware.js';
 
 const IN = 1 / 12, W = 59.875, D = 28.75;       // published width; depth to the door face (in)
 
@@ -21,11 +23,11 @@ function badgeMap() {
 export function buildRange(clip, { xWall, z0, z1 }) {
   const cp = { clippingPlanes: [clip] }, g = new THREE.Group(); g.name = 'Range60';
   const xf = xWall - D * IN, zl = (z0 + z1) / 2 - W / 2 * IN;
-  const parts = { steel: [], dark: [], red: [], badge: [] };
+  const parts = { steel: [], dark: [], brass: [], badge: [] };
   const mats = {
     steel: new THREE.MeshStandardMaterial({ map: brushedMap(), color: '#e2e4e6', metalness: 0.6, roughness: 0.32, envMapIntensity: 0.85, emissive: '#1d1f22', ...cp }),
     dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.15, envMapIntensity: 0.7, ...cp }),
-    red: new THREE.MeshStandardMaterial({ color: '#8c0911', roughness: 0.3, envMapIntensity: 0.8, ...cp }),
+    brass: polished(BRASS, clip),
     badge: new THREE.MeshStandardMaterial({ map: badgeMap(), roughness: 0.4, metalness: 0.2, ...cp }),
   };
   // every part is drawn in the range's own inches: u from its left edge, d back from the door face, y up from the floor
@@ -72,12 +74,12 @@ export function buildRange(clip, { xWall, z0, z1 }) {
     const p = new THREE.PlaneGeometry(6.2 * IN, 1.7 * IN); p.rotateY(-Math.PI / 2); p.translate(xf - 0.06 * IN, 9.15 * IN, zl + c * IN); place(p, 'badge');
     box(c - 3.1, c + 3.1, 8.3, 10.0, -0.05, 0.1);
   }
-  // the control panel: ten red knobs in steel bezels, four buttons between the middle pair
+  // the control panel: ten brass knobs in steel bezels, four buttons between the middle pair
   box(0.9, W - 0.9, 28.5, 33.1, 0, 1.7, 'steel', { r: 0.15 });
   for (const u of [3.4, 7.1, 14.4, 18.2, 25.3, 34.6, 41.7, 45.4, 52.75, 56.45]) {
     turned(u, 30.7, [[1.42, 0], [1.42, 0.12], [1.3, 0.22], [1.0, 0.22]], 'steel');
-    turned(u, 30.7, [[1.2, 0.2], [1.2, 0.5], [1.1, 0.62], [0.98, 0.66], [0.9, 1.5], [0.8, 1.62], [0, 1.64]], 'red');
-    box(u - 0.2, u + 0.2, 29.72, 31.68, -1.86, -1.5, 'red', { r: 0.12 });                    // the grip
+    turned(u, 30.7, [[1.2, 0.2], [1.2, 0.5], [1.1, 0.62], [0.98, 0.66], [0.9, 1.5], [0.8, 1.62], [0, 1.64]], 'brass');
+    box(u - 0.2, u + 0.2, 29.72, 31.68, -1.86, -1.5, 'brass', { r: 0.12 });                    // the grip
     box(u - 0.05, u + 0.05, 31.05, 31.6, -1.9, -1.8, 'steel');                              // its mark
   }
   for (const u of [27.9, 29.25, 30.6, 31.95]) turned(u, 30.7, [[0.45, 0], [0.45, 0.14], [0.36, 0.22], [0, 0.22]], 'steel', 18);

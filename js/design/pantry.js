@@ -8,23 +8,27 @@
 //     2'3") over two bays of pairs; a filler pier; right, a tower with two drawers, a Wolf oven, a Wolf microwave and two
 //     tiers of doors; a 2 in shaker in a beaded face frame throughout; a cove crown over the lot. The room is about 16 in
 //     shorter than the sheet's 13'2", so the three drawer stacks give up the difference; the towers and the fridge keep size.
-//   - west open shelving (plan x 33.67-34.67, y 30.24-38.40): three bays of shelves with nosed edges, full-height
-//     dividers with face stiles, a recessed toe, end panels and a frieze to the ceiling
-//   - the low unit closing the corridor's north end: drawer-over-door fronts
+//   - west open shelving (plan x 33.67-34.67, y 30.24-38.40): two bays of evenly spaced shelves cut off under the stair's slope
+//   - under the stair: a flat sloped ceiling down to a short wall, and the dog's sliding brass-mesh doors below it
 // World feet. Materials match the shelf wall's paint, the island's brass and the pantry sink's stone, so the lot merges
 // into draws that already exist.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { triplanar } from './island.js';
+import { brushedMap } from './outdoorkitchen.js';
+import { BRASS, polished } from './hardware.js';
+import { casework } from './casework.js';
 
 export const PANTRY = {
   east: { XB: 39.87, XT: 38.20, XF: 37.86, XU: 38.72, S0: -48.64, S1: -45.99, N0: -39.44, N1: -36.79, TOP: 9.30, CROWN: 9.97, CUT: 10.3 },
   shelves: { XB: 33.67, XF: 34.67, Z0: -38.40, Z1: -30.24, H: 10.9 },
-  end: { X0: 34.67, X1: 37.48, Z: -30.24, H: 3.12 },
+  // owner, 24 Dec 2026 (elevation sheets 14-15): under the stair a flat sloped ceiling runs down to the dog's door
+  slope: { X0: 33.6, X1: 37.52, Z: -30.24, Y: 5.1, K: 0.77, TOP: 11.0 },
+  end: { X0: 33.67, X1: 37.51, Z: -30.24, BACK: -27.48, H: 3.667 },
 };
 
-export function buildPantry(clip, { paintColor, stoneMap } = {}) {
-  const cp = { clippingPlanes: [clip] }, paint = [], brass = [], stone = [];
+export function buildPantry(clip, { paintColor, stoneMap, underColor } = {}) {
+  const cp = { clippingPlanes: [clip] }, paint = [], brass = [], stone = [], brushed = [];
   const bx = (x0, x1, y0, y1, z0, z1, list = paint) => { const b = new THREE.BoxGeometry(Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0));
     b.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(b); return b; };
   const FD = 0.06;
@@ -118,15 +122,21 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
     steps.push([0.33, y1 - 0.07, y1 - 0.025], [0.35, y1 - 0.025, y1]);
     for (const [o, b0, b1] of steps) { bx(f - o, f, b0, b1, z0 - (ret0 ? o : 0), z1 + (ret1 ? o : 0)); }
   };
-  // a Wolf wall appliance in the opening o on the tower face f: a stainless surround, a black-glass control strip with a
-  // display, a black-glass door with a stainless bar handle across its top
-  const appliance = (f, o) => { const [a0, a1, b0, b1] = o, x = f - FD;
-    bx(x - 0.015, f, b0, b1, a0, a1, steel);
-    bx(x - 0.03, x - 0.015, b1 - 0.24, b1 - 0.025, a0 + 0.035, a1 - 0.035, glass);
-    const dc = srgb([0.16, 0.2, 0.24]), dm = (a0 + a1) / 2; darkQuad(x - 0.031, dm - 0.22, dm + 0.22, b1 - 0.17, b1 - 0.08, dc);
-    bx(x - 0.045, x - 0.015, b0 + 0.035, b1 - 0.265, a0 + 0.035, a1 - 0.035, glass);
-    const hy = b1 - 0.36, hl = (a1 - a0) - 0.3, h = new THREE.CylinderGeometry(0.022, 0.022, hl, 14); h.rotateX(Math.PI / 2); h.translate(x - 0.13, hy, dm); steel.push(h);
-    for (const d of [-1, 1]) { const p = new THREE.BoxGeometry(0.09, 0.03, 0.03); p.translate(x - 0.09, hy, dm + d * (hl / 2 - 0.05)); steel.push(p); }
+  // owner, 24 Dec 2026: Wolf in brushed stainless - a steel control panel with a small black display, a steel door with a dark
+  // window set in it, and a tubular handle on two posts
+  const appliance = (f, o, micro) => { const [a0, a1, b0, b1] = o, x = f - FD, dm = (a0 + a1) / 2, CPH = micro ? 0.2 : 0.27, G = 0.012;
+    bx(x + 0.005, f, b0, b1, a0, a1, glass);                                               // the dark joint behind it all
+    bx(x - 0.035, x + 0.005, b1 - CPH, b1 - 0.008, a0 + 0.008, a1 - 0.008, brushed);           // control panel
+    bx(x - 0.038, x - 0.035, b1 - CPH * 0.78, b1 - CPH * 0.3, dm - 0.3, dm + 0.3, glass); darkQuad(x - 0.0385, dm - 0.2, dm + 0.2, b1 - CPH * 0.66, b1 - CPH * 0.42, srgb([0.2, 0.25, 0.3]));
+    const y0 = b0 + 0.07, y1 = b1 - CPH - G, w0 = a0 + 0.27, w1 = a1 - 0.27, v0 = y0 + (micro ? 0.24 : 0.27), v1 = y1 - (micro ? 0.3 : 0.36), P = 0.055;
+    bx(x - P, x + 0.005, y0, v0, a0 + 0.008, a1 - 0.008, brushed); bx(x - P, x + 0.005, v1, y1, a0 + 0.008, a1 - 0.008, brushed);
+    bx(x - P, x + 0.005, v0, v1, a0 + 0.008, w0, brushed); bx(x - P, x + 0.005, v0, v1, w1, a1 - 0.008, brushed);
+    bx(x - P + 0.014, x, v0, v1, w0, w1, glass);                                             // the window, set back in the steel
+    bx(x - 0.03, x + 0.005, b0, b0 + 0.058, a0 + 0.008, a1 - 0.008, brushed);                  // the kick strip
+    bx(x - P - 0.004, x - P, b0 + 0.14, b0 + 0.19, dm - 0.11, dm + 0.11, glass);               // the badge
+    const hy = y1 - (micro ? 0.13 : 0.16), hl = (a1 - a0) - 0.22, h = new THREE.CylinderGeometry(0.042, 0.042, hl, 20); h.rotateX(Math.PI / 2); h.translate(x - P - 0.155, hy, dm); brushed.push(h);
+    for (const d of [-1, 1]) { const c = new THREE.CylinderGeometry(0.049, 0.049, 0.05, 20); c.rotateX(Math.PI / 2); c.translate(x - P - 0.155, hy, dm + d * hl / 2); brushed.push(c);
+      const p = new THREE.CylinderGeometry(0.03, 0.036, 0.15, 14); p.rotateZ(Math.PI / 2); p.translate(x - P - 0.075, hy, dm + d * (hl / 2 - 0.09)); brushed.push(p); }
   };
 
   { const { XB, XT, XF, XU, S0, S1, N0, N1, TOP, CROWN } = PANTRY.east, i = v => v / 12;
@@ -165,7 +175,7 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
     { const zz = [N0 + i(1), N1 - i(1)], d1 = [...zz, 0.32, 1.02], d2 = [...zz, 1.12, 1.81], ov = [...zz, 1.90, 3.36], mi = [...zz, 3.51, 4.95];
       const lo = [...zz, 5.08, 7.57], hi = [...zz, 7.82, 9.26];
       frame(XT, N0, N1, TOE, TOP, [d1, d2, ov, mi, lo, hi]);
-      front(XT, d1, { k2: 0.3 }); front(XT, d2, { k2: 0.3 }); appliance(XT, ov); appliance(XT, mi);
+      front(XT, d1, { k2: 0.3 }); front(XT, d2, { k2: 0.3 }); appliance(XT, ov); appliance(XT, mi, true);
       pairIn(XT, lo, { k: 1, y: 5.25 }); pairIn(XT, hi, { k: 1, y: 7.98 }); }
     // the cove crown: across the towers and the filler at their face, stepping back over the middle uppers with returns
     cove(XT - FD, S0, S1, TOP, CROWN, false, true); cove(XT - FD, F0, N1, TOP, CROWN, true, false);
@@ -173,29 +183,47 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
     bx(XT, XB, TOP, CROWN - 0.02, S0, S1); bx(XT, XB, TOP, CROWN - 0.02, F0, N1); bx(XU, XB, TOP, CROWN - 0.02, S1, F0);   // blocking behind the crown
   }
 
-  // ── west open shelving ──
-  { const { XB, XF, Z0, Z1, H } = PANTRY.shelves, N = 3, D = 0.06, W = (Z1 - Z0) / N;
-    bx(XB, XF, 0, H, Z0, Z0 + D); bx(XB, XF, 0, H, Z1 - D, Z1);   // end panels
-    bx(XB, XB + 0.04, 0.33, 9.75, Z0, Z1);                         // back
-    bx(XB, XF - 0.25, 0, 0.33, Z0, Z1);                             // recessed toe
-    bx(XB, XF + 0.02, 9.75, H, Z0, Z1);                             // frieze to the ceiling
-    bx(XF + 0.02, XF + 0.05, 10.55, 10.65, Z0, Z1); bx(XF + 0.02, XF + 0.08, 10.65, 10.75, Z0, Z1);   // a bead under it
-    for (let i = 1; i < N; i++) { const z = Z0 + i * W; bx(XB, XF, 0.33, 9.75, z - D / 2, z + D / 2); bx(XF, XF + 0.02, 0.33, 9.75, z - 0.07, z + 0.07); }
-    bx(XF, XF + 0.02, 0.33, 9.75, Z0, Z0 + 0.12); bx(XF, XF + 0.02, 0.33, 9.75, Z1 - 0.12, Z1);   // face stiles at the ends
-    for (let y = 0.33; y < 9.6; y += 1.08) {                        // shelves, each with a nosed front edge
-      bx(XB + 0.04, XF - 0.02, y, y + 0.06, Z0 + D, Z1 - D); bx(XF - 0.04, XF + 0.01, y - 0.03, y + 0.08, Z0 + D, Z1 - D);
-    }
+  // ── under the stair ── a flat sloped ceiling from the pantry's ceiling down to a short wall over the dog's door
+  const SL = PANTRY.slope, slopeY = z => SL.Y + SL.K * (SL.Z - z), slopeZ = y => SL.Z - (y - SL.Y) / SL.K;
+  const C = casework();                                                            // unlit, like the kitchen's: the scene's floor bounce turned the slope brown
+  { const zt = slopeZ(SL.TOP), zc = -33.19, X2 = 37.52, seg = (z0, z1, x1) => C.patch([SL.X0, slopeY(z0), z0], [x1 - SL.X0, 0, 0], [0, slopeY(z1) - slopeY(z0), z1 - z0], [0, -1, -SL.K], 1, 8, (_, y) => 1.16 + 0.03 * (y - SL.Y));
+    seg(SL.Z, zc, SL.X1); seg(zc, zt, X2); C.patch([SL.X0, PANTRY.end.H - 0.02, SL.Z - 0.004], [SL.X1 - SL.X0, 0, 0], [0, SL.Y - PANTRY.end.H + 0.02, 0], [0, 0, -1], 1, 6, (_, y) => 1.02 - 0.09 * (y - 3.6) / 1.5); }   // the slope, and the short wall over the crate
+  { const x = 37.515, z1 = -36.56, n = 14; for (let k = 0; k < n; k++) { const a = SL.Z + (z1 - SL.Z) * k / n, b = SL.Z + (z1 - SL.Z) * (k + 1) / n; const y = Math.min(SL.TOP, slopeY(b));      // the stair's inner side, one flat sheet
+      C.patch([x, 0, b], [0, y, 0], [0, 0, a - b], [-1, 0, 0], 1, 6, (_, yy) => 1.0 - 0.05 * Math.max(0, 1 - yy / 1.2)); }
+    C.patch([x, 0, z1], [37.86 - x, 0, 0], [0, SL.TOP, 0], [0, 0, -1]); }
+  // ── west open shelving: two bays of 12 in shelves in 1 1/2 in frames, evenly spaced, cut off under the slope ──
+  { const { XB, XF, Z0, Z1 } = PANTRY.shelves, D = 1.5 / 12, mid = (Z0 + Z1) / 2, TOP = 9.9, zc = slopeZ(TOP), deep = x => 0.98 - 0.26 * Math.min(1, (XF - x) / 0.9);
+    const post = z => C.box(XB, XF, 0, Math.min(TOP, slopeY(z + D / 2) - 0.02), z - D / 2, z + D / 2);
+    post(Z0 + D / 2); post(mid); post(Z1 - D / 2 - 0.004);
+    for (let k = 0, n = 24; k < n; k++) { const z = Z0 + (Z1 - Z0) * k / n, w = (Z1 - Z0) / n; C.patch([XB + 0.02, 0, z], [0, Math.min(TOP, slopeY(z + w)), 0], [0, 0, w], [1, 0, 0], 1, 1, () => 0.76); }     // the back
+    { const h = [0, -1, -SL.K], a = slopeY(Z1) - 0.02, len = [0, TOP - a, Math.max(Z0, zc) - Z1]; C.patch([XF, a - D, Z1], len, [0, D, 0], [1, 0, 0]); C.patch([XB, a - D, Z1], [XF - XB, 0, 0], len, h, 4, 1, deep);        // the frame's raked head
+      if (zc > Z0 + 0.01) C.box(XB, XF, TOP - D, TOP, Z0, zc); }
+    C.box(XB, XF - 0.02, 0, 0.1, Z0, Z1);
+    for (let k = 0; k < 8; k++) { const y = 1.42 + 1.147 * k; for (const [z0, z1] of [[Z0 + D, mid - D / 2], [mid + D / 2, Z1 - D]]) { const lim = Math.min(z1, slopeZ(y + 0.2)); if (lim - z0 < 0.25) continue;
+      const x0 = XB + 0.02, x1 = XF - 0.015, X = [x1 - x0, 0, 0], L = [0, 0, lim - z0]; C.patch([x0, y + D / 2, z0], X, L, [0, 1, 0], 4, 1, deep); C.patch([x0, y - D / 2, z0], X, L, [0, -1, 0], 4, 1, x => deep(x) * 0.98); C.patch([x1, y - D / 2, z0], [0, D, 0], L, [1, 0, 0]); } }
   }
 
-  // ── the low unit closing the corridor ──
-  { const { X0, X1, Z, H } = PANTRY.end, m = (X0 + X1) / 2;
-    for (const [a0, a1] of [[X0 + 0.04, m - 0.01], [m + 0.01, X1 - 0.04]]) {
-      shaker('z', Z, -1, a0, a1, H - 0.62, H - 0.08, 'h');
-      shaker('z', Z, -1, a0, a1, 0.4, H - 0.68, { k: 1, y: H - 0.95 }, a0 < m ? a1 - 0.12 : a0 + 0.12);
-    }
+  // ── the dog's door: a 1 1/2 in frame the width of the passage, two sliding shaker panels with brass mesh, the space behind ──
+  const mesh2 = [];
+  { const { X0, X1, Z, BACK, H } = PANTRY.end, FR = 0.125, m = (X0 + X1) / 2, dk = srgb([0.34, 0.33, 0.31]), dk2 = srgb([0.2, 0.17, 0.14]);
+    C.box(X0, X1, H - FR, H, Z - 0.02, Z + 0.12); C.box(X0, X0 + FR, 0, H - FR, Z - 0.02, Z + 0.12); C.box(X1 - FR, X1, 0, H - FR, Z - 0.02, Z + 0.12); C.box(X0, X1, 0, 0.09, Z - 0.02, Z + 0.12);
+    const wall = (P, c) => { for (const k of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { tile.p.push(...P[k]); tile.n.push(0, 0, -1); tile.c.push(...c); } };       // the space behind: dim walls, the floor's own browns
+    wall([[X0, 0, BACK], [X1, 0, BACK], [X1, SL.Y, BACK], [X0, SL.Y, BACK]], dk); wall([[X0 + 0.01, 0, Z], [X0 + 0.01, 0, BACK], [X0 + 0.01, H, BACK], [X0 + 0.01, H, Z]], dk); wall([[X1 - 0.01, 0, Z], [X1 - 0.01, 0, BACK], [X1 - 0.01, H, BACK], [X1 - 0.01, H, Z]], dk);
+    wall([[X0, 0.045, Z], [X1, 0.045, Z], [X1, 0.045, BACK], [X0, 0.045, BACK]], dk2); wall([[X0, H, Z], [X1, H, Z], [X1, H, BACK], [X0, H, BACK]], dk);
+    const line = (x0, x1, y0, y1, z, k = 0.5) => C.patch([x0, y0, z], [x1 - x0, 0, 0], [0, y1 - y0, 0], [0, 0, -1], 1, 1, () => k);          // the joints that let the frame and panels read
+    line(X0, X1, H - 0.004, H + 0.012, Z - 0.0215); line(X0 + FR - 0.012, X1 - FR + 0.012, H - FR - 0.012, H - FR + 0.004, Z - 0.0215); for (const x of [X0 + FR - 0.012, X1 - FR]) line(x, x + 0.012, 0.09, H - FR, Z - 0.0215); line(m + 0.085, m + 0.1, 0.1, H - FR, Z + 0.0585);
+    for (const [a, b, zf] of [[X0 + FR, m + 0.085, Z + 0.0], [m - 0.085, X1 - FR, Z + 0.06]]) {                                           // the right panel slides behind the left
+      const y0 = 0.1, y1 = H - FR - 0.01, st = 2 / 12, br = 0.42, t = 0.05, w0 = a + st, w1 = b - st, v0 = y0 + br, v1 = y1 - st;
+      C.box(a, b, y0, v0, zf, zf + t); C.box(a, b, v1, y1, zf, zf + t); C.box(a, w0, v0, v1, zf, zf + t); C.box(w1, b, v0, v1, zf, zf + t);
+      line(w0 - 0.008, w0, v0 - 0.008, v1 + 0.008, zf - 0.001, 0.68); line(w1, w1 + 0.008, v0 - 0.008, v1 + 0.008, zf - 0.001, 0.68); line(w0, w1, v0 - 0.008, v0, zf - 0.001, 0.68); line(w0, w1, v1, v1 + 0.008, zf - 0.001, 0.68);
+      for (const r of [[w0, w1, v0, v0 + 0.02], [w0, w1, v1 - 0.02, v1], [w0, w0 + 0.02, v0, v1], [w1 - 0.02, w1, v0, v1]]) C.box(...r, zf + 0.012, zf + 0.03);        // a bead holding the mesh
+      const W = w1 - w0, V = v1 - v0, p = 0.128, sl = 1.18;                                          // the diamond mesh: flat brass wire both ways
+      for (const d of [1, -1]) for (let k = -Math.ceil(V / sl / p); k <= Math.ceil(W / p); k++) { const u0 = k * p; let ta = Math.max(0, -u0 * sl), tb = Math.min(V, (W - u0) * sl); if (tb - ta < 0.03) continue;
+        const A = [u0 + ta / sl, ta], B = [u0 + tb / sl, tb], fx = u => (d > 0 ? w0 + u : w1 - u), L = Math.hypot(B[0] - A[0], B[1] - A[1]), g = new THREE.BoxGeometry(0.0135, L, 0.006); g.rotateZ(-d * Math.atan2(B[0] - A[0], B[1] - A[1])); g.translate((fx(A[0]) + fx(B[0])) / 2, v0 + (A[1] + B[1]) / 2, zf + 0.022 + d * 0.003); mesh2.push(g); } }
+    { const c = new THREE.CylinderGeometry(0.017, 0.017, 0.62, 12), x = X0 + FR + 0.085; c.translate(x, 2.95, Z - 0.095); mesh2.push(c); for (const y of [2.72, 3.18]) { const p = new THREE.CylinderGeometry(0.014, 0.02, 0.09, 10); p.rotateX(Math.PI / 2); p.translate(x, y, Z - 0.045); mesh2.push(p); } }
   }
 
-  const g = new THREE.Group(); g.name = 'PantryCabinetry';
+  const g = new THREE.Group(); g.name = 'PantryCabinetry'; g.add(C.mesh(underColor || paintColor, clip, 'PantryUnderStair'));
   const clean = (list, keepUv) => mergeGeometries(list.map(q => { if (!keepUv) q.deleteAttribute('uv'); const n = q.index ? q.toNonIndexed() : q; if (!n.attributes.normal) n.computeVertexNormals(); return n; }));
   const pm = new THREE.MeshStandardMaterial({ color: new THREE.Color(paintColor), roughness: 0.6, ...cp });   // as the shelf wall's uppers
   const mesh = new THREE.Mesh(clean(paint), pm); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh);
@@ -206,6 +234,8 @@ export function buildPantry(clip, { paintColor, stoneMap } = {}) {
   tg.setAttribute('normal', new THREE.Float32BufferAttribute(tile.n, 3)); tg.setAttribute('color', new THREE.Float32BufferAttribute(tile.c, 3));
   const tm = new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, ...cp }));   // merges with the flat paint
   tm.receiveShadow = true; g.add(tm);
+  { const bg = clean(brushed); triplanar(bg, 1.4); const bm = new THREE.Mesh(bg, new THREE.MeshStandardMaterial({ map: brushedMap(), color: '#e2e4e6', metalness: 0.6, roughness: 0.32, envMapIntensity: 0.85, emissive: '#1d1f22', ...cp })); bm.castShadow = true; g.add(bm); }
+  { const q = clean(mesh2); q.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(q.attributes.position.count * 2), 2)); g.add(new THREE.Mesh(q, polished(BRASS, clip))); }
   if (steel.length) { const st = clean(steel); g.add(new THREE.Mesh(st, new THREE.MeshStandardMaterial({ color: '#dfe2e5', metalness: 0.6, roughness: 0.3, emissive: '#2e3135', ...cp }))); }
   if (glass.length) { const gl = clean(glass); g.add(new THREE.Mesh(gl, new THREE.MeshStandardMaterial({ color: '#0a0b0d', metalness: 0.3, roughness: 0.1, envMapIntensity: 1.3, ...cp }))); }
   const sm = new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ map: stoneMap || null, color: stoneMap ? '#ffffff' : '#ece6dc', roughness: 0.22, metalness: 0, envMapIntensity: 0.7, ...cp }));

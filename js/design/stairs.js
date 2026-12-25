@@ -49,6 +49,15 @@ export function buildStair(clip, { floorMap, white }) {
   box(33.67, 37.95, 0, LAND - 0.1, -24.9, -21.05, paint);                       // the platform, solid to the floor, painted
   { const t = box(33.67, 37.95 + 0.07, LAND - 0.1, LAND, -24.9, -21.05 + 0.07, tread); planarUV(t, 'y'); }   // oak, nosed on both open edges
   box(37.9, 38.72, 2.6, 3.39, -21.12, -21.05, paint);                             // close the skirt under the flight's top tread
+  // owner, 24 Dec 2026: the flight's sides are one piece of sheetrock - a flat sheet over the model's column-by-column faces
+  for (const [z, s] of [[-21.05 + 0.011, 1], [-24.898 - 0.012, -1]]) { const x1 = s > 0 ? 33.67 : 37.95, sh = new THREE.Shape(); sh.moveTo(x1, 0); sh.lineTo(X0 - 0.03, 0);
+    for (let i = 1; i <= 6; i++) { sh.lineTo(X0 - 0.03 - RUN_L * (i - 1), RISE * i - 0.085); sh.lineTo(X0 - 0.03 - RUN_L * i, RISE * i - 0.085); }
+    sh.lineTo(37.93, RISE * 6 - 0.085); sh.lineTo(37.93, LAND - 0.1); sh.lineTo(x1, LAND - 0.1); sh.closePath(); const g = new THREE.ShapeGeometry(sh); if (s < 0) { const a = g.index.array; for (let k = 0; k < a.length; k += 3) [a[k + 1], a[k + 2]] = [a[k + 2], a[k + 1]]; g.computeVertexNormals(); } g.translate(0, 0, z); add(g, paint); }
+  // the long run's side: one flat sheet under the treads outside, and one across the landing's end (the pantry's side is in pantry.js)
+  { const flat = (P, x, s) => { const sh = new THREE.Shape(P.map(([z, y]) => new THREE.Vector2(-z, y))), g = new THREE.ShapeGeometry(sh); g.rotateY(Math.PI / 2); if (s < 0) { const a = g.index.array; for (let k = 0; k < a.length; k += 3) [a[k + 1], a[k + 2]] = [a[k + 2], a[k + 1]]; g.computeVertexNormals(); } g.translate(x, 0, 0); add(g, paint); };
+    const T = UP.slice(2).filter(([z]) => z > -33.2), P = [[-27.47, 0]]; for (const [z, y] of T) P.push([z, y - 0.09], [Math.max(-33.22, z - 0.7555), y - 0.09]); P.push([-33.22, 0]); flat(P, 37.72, 1); flat([[-27.47, 0], [-27.47, 5.12], [-33.2, 9.5], [-33.2, 0]], 37.712, 1);   // a plain backing, so no hairline between the steps' triangles shows
+    box(37.6, 37.955, 0, 5.12, -27.49, -27.46, paint);                             // and round the corner at the landing's end
+    flat([[-21.05, 0], [-21.05, LAND - 0.1], [-24.9, LAND - 0.1], [-24.9, 4.55], [-26.19, 4.55], [-26.19, 5.13], [-27.47, 5.13], [-27.47, 0]], 37.962, 1); }
   // ── the landing's two straight steps (replacing the diagonal winders) ──
   const steps = [[-24.9, -26.19, 4.65], [-26.19, -27.47, 5.23]];
   for (const [zf, zb, top] of steps) {

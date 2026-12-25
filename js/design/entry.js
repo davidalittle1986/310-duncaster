@@ -122,22 +122,28 @@ export function takeBrick(meshes, openings) {
       bd = out; if (out > 0) { s = Math.min(1, Math.max(0, s)); t = Math.min(1 - s, Math.max(0, t)); } best = [0, 1].map(k => f.L[0][k] + (f.L[1][k] - f.L[0][k]) * s + (f.L[2][k] - f.L[0][k]) * t); if (!out) break; }
     return best; };
   const uvOf = (p, n) => [(Math.abs(n[0]) > Math.abs(n[2]) ? p[2] : p[0]) * BU, p[1] * BV];
+  // the model sets some corner pieces an inch and a half behind the wall's face; brought out to it, so the brick turns the corner clean
+  const squareUp = p => { for (let i = 0; i < HOUSE.length; i++) { const [x0, z0] = HOUSE[i], [x1, z1] = HOUSE[(i + 1) % HOUSE.length], k = x0 === x1 ? 0 : 2, j = 2 - k, at = k ? z0 : x0;
+    const lo = Math.min(k ? x0 : z0, k ? x1 : z1) - 0.25, hi = Math.max(k ? x0 : z0, k ? x1 : z1) + 0.25; if (p[j] > lo && p[j] < hi && Math.abs(p[k] - at) < 0.2) p[k] = at; } };
   const later = [];
   for (const { mesh: o, how, up, only } of meshes) {
     const g = o.geometry, P = g.attributes.position, L = g.attributes.uv1, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];
     for (let t = 0; t < idx.length; t += 3) {
       const V = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld).toArray());
       nn.crossVectors(a.fromArray(sub(V[1], V[0])), q.fromArray(sub(V[2], V[0]))); if (o.matrixWorld.determinant() < 0) nn.negate(); nn.normalize();
-      const c = [0, 1, 2].map(k => (V[0][k] + V[1][k] + V[2][k]) / 3), out = Math.abs(nn.y) < 0.3 && !inside(c[0] + nn.x * 0.25, c[2] + nn.z * 0.25) && (!only || only(V));
+      const c = [0, 1, 2].map(k => (V[0][k] + V[1][k] + V[2][k]) / 3), out = Math.abs(nn.y) < 0.3 && [c, ...V.map(p => p.map((q, k) => q * 0.9 + c[k] * 0.1))].some(p => !inside(p[0] + nn.x * 0.25, p[2] + nn.z * 0.25) && (p === c || inside(p[0] - nn.x * 0.25, p[2] - nn.z * 0.25))) && (!only || only(V));   // any part of it outside: long faces run past the corners
       if (!out) { keep.push(idx[t], idx[t + 1], idx[t + 2]); continue; }
-      const n = nn.toArray();
+      const n = nn.toArray(); V.forEach(squareUp);
       if (how === 'bake') { const lt = [0, 1, 2].map(k => [L.getX(idx[t + k]), L.getY(idx[t + k])]); faces.push({ P: V, L: lt, n }); V.forEach((p, k) => { walls.p.push(...p); walls.n.push(...n); walls.u.push(...uvOf(p, n)); walls.c.push(1, 1, 1); walls.l.push(...lt[k]); }); }
       else later.push([V, n, how, up]);
     }
     const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
   }
   const put = (b, l, fn) => { const n0 = b.p.length; fn(); for (let i = n0; i < b.p.length; i += 3) b.l.push(...(l || [0, 0])); };
-  for (const [V, n, how, up] of later) { const b = up ? upper : walls, l = lightAt(...how.p, how.n); put(b, l, () => V.forEach(p => { b.p.push(...p); b.n.push(...n); b.u.push(...uvOf(p, n)); b.c.push(...(how.c || [1, 1, 1])); })); }
+  for (const [V, n, how, up] of later) { const b = up ? upper : walls, l = lightAt(...how.p, how.n);
+    V.forEach(p => put(b, how.col ? lightAt(how.p[0], Math.min(10.9, Math.max(0.1, p[1])), how.p[2], how.n) : l, () => { b.p.push(...p); b.n.push(...n); b.u.push(...uvOf(p, n)); b.c.push(...(how.c || [1, 1, 1])); })); }
+  { const b = walls, l = lightAt(15, 6, 0.13, [0, 0, 1]);                // the porte-cochere pillar's flat cap, seen when its roof is off
+    put(b, l, () => quad(b, [[67.6, 10, -21.0], [69.37, 10, -21.0], [69.37, 10, -22.75], [67.6, 10, -22.75]], [0, 1, 0], () => [0.05, 0.02], [0.96, 0.95, 0.93])); }
 
   // the pier on the right of the entry (the plan's front corner): brought out to the brick's face line, as high as the walls
   const E = ENTRY, zf = E.ZF, front = lightAt(15, 6, 0.13, [0, 0, 1]), box = (b, y0, y1) => put(b, front, () => {

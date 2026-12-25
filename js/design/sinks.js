@@ -76,6 +76,23 @@ export function bridgeFaucet(span) {
   g.push(tube([[0, 0.36, 0], [0, 0.9, 0], [0.04, 1.08, 0], [0.18, 1.16, 0], [0.34, 1.08, 0], [0.38, 0.9, 0]], 0.03));
   return g;
 }
+// the kitchen's own bridge faucet, after Perrin & Rowe (owner, 24 Dec 2026): two pillars with levers, a low bridge, and one
+// even tube rising from its middle and over in a tall round gooseneck; and its hand spray
+export function perrinBridge(span) {
+  const g = [], h = span / 2, R = 0.29, up = 0.98;
+  for (const s of [-1, 1]) {
+    g.push(lathe([[0, 0], [0.088, 0], [0.088, 0.014], [0.07, 0.03], [0.044, 0.045], [0.04, 0.1], [0.05, 0.115], [0.05, 0.13], [0.038, 0.145], [0.036, 0.26], [0.052, 0.275], [0.056, 0.31], [0.052, 0.345], [0.04, 0.36], [0.034, 0.4], [0.046, 0.415], [0.046, 0.435], [0.022, 0.455], [0, 0.46]], 24).translate(0, 0, s * h));
+    g.push(tube([[0, 0.41, s * h], [0.01, 0.425, s * (h + 0.07)], [0.02, 0.45, s * (h + 0.15)], [0.025, 0.475, s * (h + 0.22)]], 0.0165, 14)); const e = new THREE.SphereGeometry(0.024, 12, 8); e.translate(0.025, 0.477, s * (h + 0.225)); g.push(e);
+  }
+  const bar = new THREE.CylinderGeometry(0.03, 0.03, span, 16); bar.rotateX(Math.PI / 2); bar.translate(0, 0.31, 0); g.push(bar);
+  g.push(lathe([[0, 0.25], [0.03, 0.25], [0.044, 0.265], [0.048, 0.31], [0.044, 0.355], [0.034, 0.37], [0.034, 0.42], [0.043, 0.43], [0.043, 0.45], [0.032, 0.46]], 22));
+  const P = [[0, 0.4, 0], [0, 0.6, 0], [0, 0.8, 0], [0, up, 0]]; for (let i = 1; i <= 12; i++) { const a = Math.PI * i / 12; P.push([R - R * Math.cos(a), up + R * Math.sin(a), 0]); } P.push([2 * R, up - 0.1, 0]);
+  g.push(tube(P, 0.031, 60)); g.push(lathe([[0, -0.03], [0.034, -0.03], [0.038, -0.02], [0.038, 0], [0.034, 0.01], [0.034, 0.035], [0.039, 0.045], [0.031, 0.06]], 20).translate(2 * R, up - 0.11, 0));
+  return g;
+}
+export function perrinSpray() {
+  return [lathe([[0, 0], [0.075, 0], [0.075, 0.014], [0.05, 0.03], [0.038, 0.05], [0.038, 0.09], [0.03, 0.1], [0.026, 0.2], [0.031, 0.29], [0.043, 0.33], [0.046, 0.38], [0.04, 0.41], [0.02, 0.425], [0, 0.427]], 22), tube([[0.03, 0.31, 0], [0.06, 0.29, 0], [0.066, 0.2, 0]], 0.009, 10)];
+}
 export function sideSprayer() {
   const g = [lathe([[0, 0], [0.08, 0], [0.08, 0.02], [0.05, 0.035], [0.05, 0.06], [0, 0.06]])];
   g.push(lathe([[0, 0.06], [0.04, 0.06], [0.045, 0.12], [0.035, 0.3], [0.045, 0.34], [0.05, 0.38], [0.03, 0.4], [0, 0.4]]));

@@ -12,7 +12,7 @@ import { PAINT, modelPaint, MODEL_FLOOR, MODEL_CABINET } from './finishes.js';
 import { buildSconces } from './sconces.js';
 import { castStone, doorAndPlaque, takeBrick, porchBrick, PORCH_UV } from './entry.js';
 import { buildOutdoorShower } from './outdoorshower.js';
-import { buildDiningArt } from './diningart.js';
+import { buildDiningArt, buildCloverArt } from './diningart.js';
 import { buildGameRoom } from './gameroom.js';
 import { buildShelfDecor } from './shelfdecor.js';
 import { buildStair } from './stairs.js';
@@ -20,12 +20,14 @@ import { buildLockers, LOCKERS } from './mudroom.js';
 import { buildShelfWall } from './shelfwall.js';
 import { buildPantry, PANTRY } from './pantry.js';
 import { buildFrontDoor } from './frontdoor.js';
+import { buildHallCloset, buildBed2 } from './closets.js';
 import { buildNookDecor } from './nook.js';
 import { buildIsland, ISLAND_DX, ISLAND_ZS_PLAN, triplanar } from './island.js';
 import { buildPantrySink } from './sinks.js';
 import { buildGarageBay } from './garagebay.js';
 import { buildOutdoorKitchen } from './outdoorkitchen.js';
 import { buildRange } from './range.js';
+import { buildKitchenWalls, GLASS } from './kitchenwall.js';
 import { buildReededGlass } from './reedglass.js';
 import { asset } from './assets.js';
 
@@ -220,6 +222,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const cconv = mm => { const k = ck(mm); if (!convCache.has(k)) convCache.set(k, conv(mm)); return convCache.get(k); };
     o.material = Array.isArray(o.material) ? o.material.map(cconv) : cconv(o.material);
     if (file) toAtlas(o, key, file);
+    if (/^(Paint__|Wallpaper__|Walls_Interior|Stair_(?!Rails))/.test(name)) lapPanels(o);
     if (name === 'FrameTV_Screen' || name === 'Wallpaper__dining') planarUV(o.geometry, name === 'FrameTV_Screen');
     if (name === 'Veranda_Floor') {                    // pavers in world feet: one 8 ft pattern repeat
       const P = o.geometry.attributes.position, uv = new Float32Array(P.count * 2), v = new THREE.Vector3();
@@ -680,55 +683,26 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const poolHole = shell.isEmpty() ? null : [shell.min.x + 0.3, shell.min.z + 0.3, shell.max.x - 0.3, shell.max.z - 0.3];
     const g = frontLandscape(clip, { fenceMap, poolHole, brickMap: exteriorTex('porch_brick') }); g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
   // the kitchen's apron sink (x 26.32-28.61, floor at y 2.33): the model's dark shadow sheet over the bowl comes out
-  { const sw = root.getObjectByName('Kitchen_SinkWall'), hit = []; root.updateMatrixWorld(true);   // the model's dark sheet over the bowl goes
-    sw?.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && /^fin_shadow/.test(o.material.name)) hit.push(o); });
-    const v = new THREE.Vector3(), c = new THREE.Vector3();
-    for (const o of hit) { const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];
-      for (let t = 0; t < idx.length; t += 3) { const q = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld).clone());
-        const lo = k => Math.min(...q.map(p => p[k])), hi = k => Math.max(...q.map(p => p[k]));   // any sheet across the bowl
-        if (!(hi('x') > 26.4 && lo('x') < 28.5 && hi('z') > -42.1 && lo('z') < -40.85 && lo('y') > 2.15 && hi('y') < 3.0)) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
-      if (keep.length * 3 < idx.length * 3) { const ng = new THREE.BufferGeometry(); for (const [n, at] of Object.entries(gm.attributes)) ng.setAttribute(n, at); ng.setIndex(keep); o.geometry = ng; } } }
-  // owner, 19 Dec 2026: from above, the tops of the kitchen's tall cabinets (sink wall and range wall, ~10 ft 10 in, just
-  // under the ceiling) read black - the bake saw no light in the gap under the ceiling. Those up-facing faces come out
-  // of the baked meshes and take the cream unbaked, at the level the lit fronts show
-  { root.updateMatrixWorld(true); const runs = [], v = new THREE.Vector3(), n = new THREE.Vector3(), topMats = new Map();
-    root.traverse(o => { if (o.isMesh && /^Kitchen_(SinkWall|RangeWall)/.test(o.name) && !Array.isArray(o.material)
-      && /^fin_cream(__|$)/.test(o.material.name)) runs.push(o); });
-    for (const o of runs) {
-      const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), P = g.attributes.position, N = g.attributes.normal;
-      const nm = new THREE.Matrix3().getNormalMatrix(o.matrixWorld), top = [], rest = [];
-      for (let t = 0; t < P.count; t += 3) { let up = true;
-        for (let k = 0; k < 3 && up; k++) { v.fromBufferAttribute(P, t + k).applyMatrix4(o.matrixWorld);
-          if (N) n.fromBufferAttribute(N, t + k).applyMatrix3(nm).normalize(); up = v.y > 10.3 && (!N || n.y > 0.9); }
-        (up ? top : rest).push(t); }
-      if (!top.length) continue;
-      const pick = list => { const ng = new THREE.BufferGeometry();
-        for (const [k, at] of Object.entries(g.attributes)) { const w = at.itemSize, arr = new at.array.constructor(list.length * 3 * w);
-          list.forEach((t, j) => arr.set(at.array.subarray(t * w, (t + 3) * w), j * 3 * w)); ng.setAttribute(k, new THREE.BufferAttribute(arr, w, at.normalized)); }
-        return ng; };
-      o.geometry = pick(rest);
-      const m = topMats.get(o.material) || (() => { const mm = o.material.clone(); mm.lightMap = null; mm.color.setRGB(0.93, 0.88, 0.8); /* warmed toward the oak fronts */ topMats.set(o.material, mm); return mm; })();
-      const cap = new THREE.Mesh(pick(top), m); cap.name = o.name + '_Top';
-      cap.position.copy(o.position); cap.quaternion.copy(o.quaternion); cap.scale.copy(o.scale); o.parent.add(cap);
-    } }
-  // owner, 15 Dec 2026 (second pass): the apron sink is Taj Mahal, fabricated from the counter stone - the model's own stone
-  // box stays (no liner), with a brass drain; and the Taj Mahal runs seamless: every piece of it takes its texture from world
-  // position (2 m slab tile), so the veining flows across the counter pieces, over the apron and up the backsplash
-  { const sg = new THREE.Group(), x0 = 26.335, x1 = 28.595, z0 = -42.195, z1 = -40.765;
-    const dr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.01, 32), new THREE.MeshStandardMaterial({ color: '#b58c4c', metalness: 0.85, roughness: 0.32, clippingPlanes: [clip] }));
-    dr.position.set((x0 + x1) / 2, 2.33 + 0.012, (z0 + z1) / 2 + 0.1); sg.add(dr);
-    sg.scale.setScalar(FT); sg.userData.veranda = true; root.add(sg); }
-  // owner, 24 Dec 2026: the reeded glass in the upper doors looked off - the model's was cream sticks over a black hole. The
-  // sticks mark each door's opening; in their place go panes of the real glass (js/design/reedglass.js)
-  { const panes = [], v = new THREE.Vector3(), out = []; root.updateMatrixWorld(true);
-    root.traverse(o => { if (o.isMesh && o.material?.name === 'fin_reed' && /^Kitchen_(SinkWall|RangeWall)/.test(o.name)) out.push(o); });
-    for (const o of out) { const P = o.geometry.attributes.position, z = /Sink/.test(o.name), pts = [];
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); pts.push(z ? [v.x, v.y, v.z] : [v.z, v.y, v.x]); }
-      pts.sort((a, b) => a[0] - b[0]); let run = [];
-      const close = () => { if (run.length < 12) return; const c = k => run.map(q => q[k]), lo = k => c(k).reduce((a, b) => Math.min(a, b)), hi = k => c(k).reduce((a, b) => Math.max(a, b));
-        panes.push({ face: z ? 'z' : '-x', at: z ? hi(2) - 0.008 : lo(2) + 0.008, u0: lo(0) - 0.03, u1: hi(0) + 0.03, y0: lo(1) - 0.02, y1: hi(1) + 0.02 }); };
-      for (const q of pts) { if (run.length && q[0] - run[run.length - 1][0] > 0.12) { close(); run = []; } run.push(q); } close(); o.removeFromParent(); }
-    if (panes.length) { const rg = new THREE.Group(); rg.add(buildReededGlass(clip, panes)); rg.scale.setScalar(FT); rg.userData.veranda = rg.userData.ownDraw = true; root.add(rg); } }
+  // owner, 24 Dec 2026: the kitchen's painted cabinets, crown, hood, hardware, faucets and sink stone are rebuilt to the
+  // designer's elevations (js/design/kitchenwall.js); of the model's two walls only the oak bases and the range side's stone stay
+  { root.updateMatrixWorld(true); const v = new THREE.Vector3(), out = [];
+    root.traverse(o => { if (!o.isMesh || Array.isArray(o.material)) return; const n = o.material.name || '';
+      if (/^Kitchen_RangeWall/.test(o.name) && /^fin_(cream|shadow|brass|reed)/.test(n)) out.push(o);
+      if (/^Kitchen_SinkWall/.test(o.name)) { if (/^fin_(cream|brass|reed|shade|stone)(__|$)/.test(n)) out.push(o);
+        else if (/^fin_shadow/.test(n)) { const gm = o.geometry, P = gm.attributes.position, idx = gm.index ? gm.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [];   // only the gaps in the oak
+          for (let t = 0; t < idx.length; t += 3) { const q = [0, 1, 2].map(k => v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld).clone());
+            const lo = k => Math.min(...q.map(p => p[k])), hi = k => Math.max(...q.map(p => p[k]));
+            if (hi('y') < 2.95 && !(hi('x') > 26.3 && lo('x') < 28.6 && lo('z') < -40.8 && lo('y') > 2.15)) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
+          const ng = new THREE.BufferGeometry(); for (const [n2, at] of Object.entries(gm.attributes)) ng.setAttribute(n2, at); ng.setIndex(keep); o.geometry = ng; } } });
+    out.forEach(o => o.removeFromParent());
+    // the paint is set so that a door front reads on screen as Benjamin Moore's own swatch (#bab5a7), past the tone mapping; the hood, warm white plaster
+    const paint = new THREE.Color().setRGB(0.445, 0.406, 0.287), plaster = new THREE.Color().setRGB(1.65, 1.45, 1.04);
+    // the veranda roof's edge ran through the wall and showed as a tan band over the kitchen window: it stops in the wall
+    root.traverse(o => { if (!o.isMesh || !/^Veranda_Roof/.test(o.name)) return; const P = toFloat(o.geometry.attributes.position), inv = o.matrixWorld.clone().invert(); let n = 0;
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (v.z < -43.3 || v.z > -42.2) continue; v.z = -43.3; v.applyMatrix4(inv); P.setXYZ(i, v.x, v.y, v.z); n++; }
+      if (n) { o.geometry = o.geometry.clone(); o.geometry.setAttribute('position', P); } });
+    const kw = buildKitchenWalls(clip, { paint, plaster, stoneMap: tajTex() }); kw.scale.setScalar(FT); kw.userData.veranda = true; root.add(kw);
+    const rg = new THREE.Group(); rg.add(buildReededGlass(clip, GLASS)); rg.scale.setScalar(FT); rg.userData.veranda = rg.userData.ownDraw = true; root.add(rg); }
   // owner, 24 Dec 2026: the range is the 60 in - out go the 48 in one and the fillers either side of it (js/design/range.js)
   { const out = []; root.traverse(o => { if (/^(Wolf_Range|Range_Fillers)/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent());
     const rg = buildRange(clip, { xWall: 33.45, z0: -31.40, z1: -26.40 }); rg.scale.setScalar(FT); rg.userData.veranda = true; root.add(rg); }
@@ -956,6 +930,25 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     }
     const lk = buildLockers(clip, (c => (paintTone(c, MODEL_CABINET.mud), c))(new THREE.Color())); lk.scale.setScalar(FT); lk.userData.veranda = true; root.add(lk);
   }
+  // owner, 24 Dec 2026: the Hall 2 coat closet and the Bed 2 built-ins to the cabinet drawings (js/design/closets.js); out go the
+  // model's plain boxes. Also out: the model's low box at the pantry's north end, which becomes the dog's space
+  {
+    root.updateMatrixWorld(true); const v = new THREE.Vector3(), c = new THREE.Vector3(), hit = [];
+    const gone = c => (c.x > 10.55 && c.x < 16.56 && c.z > -17.97 && c.z < -16.2 && c.y > -0.02 && c.y < 9.75) || (c.x > 14.28 && c.x < 16.56 && c.z > -12.37 && c.z < -0.38 && c.y > 0.02 && c.y < 9.75 && !(c.y > 2.3 && c.y < 2.6 && c.z > -3.95))
+      || (c.x > 33.6 && c.x < 37.55 && c.z > -30.33 && c.z < -27.4 && c.y > -0.02 && c.y < 3.3);
+    root.traverse(o => { if (o.isMesh && !Array.isArray(o.material) && o.geometry.attributes.position && /^(fin_|paint_bluegrey|Stainless)/.test(o.material.name)) hit.push(o); });
+    for (const o of hit) {
+      const g = o.geometry, P = g.attributes.position, idx = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = []; let n = 0;
+      for (let t = 0; t < idx.length; t += 3) {
+        c.set(0, 0, 0); for (let k = 0; k < 3; k++) c.add(v.fromBufferAttribute(P, idx[t + k]).applyMatrix4(o.matrixWorld));
+        c.divideScalar(3); if (gone(c)) n++; else keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      }
+      if (!n) continue; if (!keep.length) { o.visible = false; continue; }
+      const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
+    }
+    const tone = (hex, k = 1) => { const c = new THREE.Color(); paintTone(c, hex); return c.multiplyScalar(k); };
+    for (const g of [buildHallCloset(clip, tone(MODEL_CABINET.hall2 || PAINT.alabaster.color)), buildBed2(clip, tone(MODEL_CABINET.quarters))]) { g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
+  }
   // owner, 14 Dec 2026: the walk-in pantry's cabinetry "too generalized" and its open shelves to be painted - out go the
   // model's flat painted run (with its stainless pulls) and the rift-oak shelving, in comes a detailed set (js/design/pantry.js)
   {
@@ -974,7 +967,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       if (!n) continue;
       const ng = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(g.attributes)) ng.setAttribute(k, at); ng.setIndex(keep); o.geometry = ng;
     }
-    const pc = buildPantry(clip, { paintColor: pantryPanelColor(), stoneMap: pantryMarble() }); pc.scale.setScalar(FT); pc.userData.veranda = true; root.add(pc);
+    const pc = buildPantry(clip, { paintColor: pantryPanelColor(), stoneMap: pantryMarble(), underColor: new THREE.Color().setRGB(0.445, 0.406, 0.287) }); pc.scale.setScalar(FT); pc.userData.veranda = true; root.add(pc);
   }
   // owner, 13 Dec 2026: the island's north end cabinet (plan y 23.87-25.99) came out for more seating; 14 Dec 2026 it is
   // back, so the only overhang is the seating side. 14 Dec 2026: the whole base is rebuilt from the site photos (js/design/island.js); the model's plain
@@ -1057,6 +1050,33 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
       const ps = buildPantrySink(clip, { stoneMap: pantryMarble(), repeatFt: 2 }); ps.scale.setScalar(FT); ps.userData.veranda = true; root.add(ps);
     }
   }
+  // owner, 24 Dec 2026: no seams round the front door - the foyer's door wall was four panels, each with its own baked light. One sheet
+  // goes over them in the room's own paint, lit all the way across by the light down the middle of the left-hand panel
+  {
+    root.updateMatrixWorld(true); const Zf = -6.463, tri = [], V = [0, 1, 2].map(() => new THREE.Vector3()); let src = null;
+    for (const o of layers.paint.foyer || []) { if (src || !o.isMesh || Array.isArray(o.material)) continue; const g = o.geometry, P = g.attributes.position, ix = g.index?.array, n = ix ? ix.length : P.count;
+      for (let t = 0; t < n; t += 3) { const id = [0, 1, 2].map(k => ix ? ix[t + k] : t + k); id.forEach((q, k) => V[k].fromBufferAttribute(P, q).applyMatrix4(o.matrixWorld));
+        if (V.every(q => Math.abs(q.z - Zf) < 0.012 && q.x < 18.2) && Math.max(...V.map(q => q.y)) - Math.min(...V.map(q => q.y)) > 5 && Math.max(...V.map(q => q.x)) - Math.min(...V.map(q => q.x)) > 0.5) { src = o; tri.push(...V.map(q => q.clone()), id); break; } } }
+    if (src) {
+      const [a, b, c, id] = tri, det = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y), W = y => { const x = 17.5, u = ((x - a.x) * (c.y - a.y) - (c.x - a.x) * (y - a.y)) / det, v = ((b.x - a.x) * (y - a.y) - (x - a.x) * (b.y - a.y)) / det; return [1 - u - v, u, v]; };
+      const sh = new THREE.Shape([[16.9, 0], [22.97, 0], [22.97, 11.03], [16.9, 11.03]].map(p => new THREE.Vector2(...p))), h = new THREE.Path(), R = 1.797, cx = 19.936; h.moveTo(cx - R, 0.001); h.lineTo(cx - R, 7.203); h.absarc(cx, 7.203, R, Math.PI, 0, true); h.lineTo(cx + R, 0.001); h.closePath(); sh.holes.push(h);
+      const g = new THREE.ShapeGeometry(sh, 40), ia = g.index.array; for (let k = 0; k < ia.length; k += 3) { const q = ia[k]; ia[k] = ia[k + 1]; ia[k + 1] = q; }       // it faces into the foyer
+      const P = g.attributes.position, ys = Array.from({ length: P.count }, (_, i) => Math.min(10.7, Math.max(0.3, P.getY(i))));
+      for (const [name, at] of Object.entries(src.geometry.attributes)) { if (name === 'position') continue; const n = at.itemSize, arr = new Float32Array(P.count * n), G = ['getX', 'getY', 'getZ', 'getW'];
+        for (let i = 0; i < P.count; i++) { const w = W(ys[i]); for (let k = 0; k < n; k++) arr[i * n + k] = id.reduce((s, q, j) => s + w[j] * at[G[k]](q), 0); } g.setAttribute(name, new THREE.BufferAttribute(arr, n)); }
+      g.translate(0, 0, Zf - 0.02); g.applyMatrix4(src.matrixWorld.clone().invert());
+      const m = new THREE.Mesh(g, src.material); m.name = 'Paint__foyer_door'; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale); src.parent.add(m); layers.paint.foyer.push(m);
+      // the panels it covers go, with their buried ends, which drew a faint line through it edge-on
+      const Q = src.geometry.attributes.position, I = src.geometry.index?.array, n = I ? I.length : Q.count, keep = [];
+      for (let t = 0; t < n; t += 3) { const id3 = [0, 1, 2].map(k => I ? I[t + k] : t + k); id3.forEach((q, k) => V[k].fromBufferAttribute(Q, q).applyMatrix4(src.matrixWorld)); if (!V.every(q => q.z > -6.476 && q.x > 16.95 && q.x < 22.92)&& !V.every(q => q.z > -6.476 && q.z < -6.45)) keep.push(...id3); }
+      const ng = src.geometry.clone(); ng.setIndex(keep); src.geometry = ng;
+      root.traverse(o => { if (!o.isMesh || Array.isArray(o.material) || !/^(Walls_Interior|Paint__foyer)/.test(o.name) || o === m) return;   // and the wall core's end faces at the opening
+        const Q = o.geometry.attributes.position, I = o.geometry.index?.array, n = I ? I.length : Q.count, keep = [];
+        for (let t = 0; t < n; t += 3) { const id3 = [0, 1, 2].map(k => I ? I[t + k] : t + k); id3.forEach((q, k) => V[k].fromBufferAttribute(Q, q).applyMatrix4(o.matrixWorld));
+          if (!V.every(q => (Math.abs(q.x - 18.14) < 0.02 || Math.abs(q.x - 21.73) < 0.02) && q.z > -6.49 && q.z < -5.7)) keep.push(...id3); }
+        if (keep.length < n) { const g2 = o.geometry.clone(); g2.setIndex(keep); o.geometry = g2; } });
+    }
+  }
   // wall sconces and entry lanterns from the presentation (js/design/sconces.js)
   { const sc = buildSconces(clip); sc.scale.setScalar(FT); sc.userData.veranda = true; root.add(sc); }
   // owner, 24 Dec 2026: the outdoor shower on the left wall by the pool equipment (js/design/outdoorshower.js), and the
@@ -1066,7 +1086,7 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     add(doorAndPlaque(), new THREE.MeshStandardMaterial({ name: 'EntryDetails', map: exteriorTex('entry_details'), vertexColors: true, roughness: 0.55, clippingPlanes: [clip] }));
     g.scale.setScalar(FT); g.userData.veranda = true; root.add(g); }
   // owner, 24 Dec 2026: their landscape on the dining room's front wall (js/design/diningart.js)
-  root.add(buildDiningArt(clip, exteriorTex('dining_landscape')));
+  root.add(buildDiningArt(clip, exteriorTex('dining_landscape')), buildCloverArt(clip, exteriorTex('dining_clover')));
   { const gm = buildGameRoom(clip, artTex()); gm.scale.setScalar(FT); gm.userData.veranda = true; root.add(gm); }   // js/design/gameroom.js
   { const sd = buildShelfDecor(clip); sd.scale.setScalar(FT); sd.userData.veranda = true; root.add(sd); }      // js/design/shelfdecor.js
   // owner, 19 Dec 2026: the garage's third bay closed off - a wall with a pair of doors and an 8 ft cabinet either side
@@ -1077,7 +1097,6 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
   // owner, 14 Dec 2026: the model's reeded fringe under the kitchen and great room base cabinets read as odd vertical
   // slats. It goes, and each run gets a clean arched apron between square feet, flush with the old front
   reviseAprons(root, [
-    { group: 'Kitchen_RangeWall', axis: 'x', face: 31.19, out: -1, color: '#a59b89' },
     { group: 'Kitchen_SinkWall', axis: 'z', face: -40.73, out: 1, color: '#a3865f' },
     { group: 'GreatRoom_NicheBases', axis: 'x', face: 2.48, out: 1, color: '#a3865f' },
   ], clip);
@@ -1091,7 +1110,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
     const wallLight = { p: [15, 6, 0.13], n: [0, 0, 1] }, shade = { p: [10, 10, -40.6], n: [0, 0, -1], c: [1.3, 1.3, 1.3] }, page = lmPage(lm.maps[key]);
     const list = solid(key).filter(m => m.geometry.attributes.uv1).map(mesh => ({ mesh, how: 'bake' }));
     for (const m of solid('Floor2_Structure')) list.push({ mesh: m, how: wallLight, up: true });
-    for (const m of solid('Porte_Cochere')) list.push({ mesh: m, how: wallLight, up: true, only: V => Math.min(...V.map(p => p[1])) < 1 });
+    for (const m of solid('Porte_Cochere')) list.push({ mesh: m, how: wallLight, only: V => Math.min(...V.map(p => p[1])) < 1 });   // the pillar stays when the roof comes off
+    // the rooms' paint sheets wrap the wall ends, so their outside faces showed white (the dining and bar corner in front, the
+    // kitchen corner on the veranda): brick, in the light of the wall beside them
+    const front = { ...wallLight, col: true }, rear = shade;
+    root.traverse(m => { if (!m.isMesh || Array.isArray(m.material) || !/^Paint__/.test(m.name) || /porch/.test(m.name)) return;
+      const at = s => V => { const z = (V[0][2] + V[1][2] + V[2][2]) / 3; return s ? z > -20 : z <= -20; };
+      list.push({ mesh: m, how: front, only: at(true) }, { mesh: m, how: rear, only: at(false) }); });
     root.traverse(m => { if (!m.isMesh || m.userData.veranda || !/^Veranda_/.test(m.name + '') && !/^Veranda_/.test(m.parent?.name || '') || !/WhiteInterior/.test(m.material.name || '') || /Roof|Ceiling|Floor|Fire/.test(m.name + m.parent.name)) return;
       list.push({ mesh: m, how: shade }); });
     for (const m of solid('Ceilings')) { const g = m.geometry, P = g.attributes.position, ix = g.index ? g.index.array : Array.from({ length: P.count }, (_, i) => i), keep = [], v = new THREE.Vector3(), c = new THREE.Vector3();   // the porch's flat ceiling: the vault takes its place
@@ -1278,6 +1303,30 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
 // out any deeper colour; whites keep that, darker paints are toned down to look like their chip (owner, 13 Dec 2026)
 const lum = c => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;   // linear luminance
 const ALABASTER_L = lum(new THREE.Color(PAINT.alabaster.color));
+// The walls are panels standing edge to edge, and a hairline of what lies behind can show at a joint: each upright panel is
+// let out 2 mm past its edges, so neighbours lap (owner, 24 Dec 2026: no seams in the walls)
+function lapPanels(o) {
+  if (o.geometry.userData.lapped) return; o.updateWorldMatrix(true, false); const g = o.geometry, P = toFloat(g.attributes.position), idx = g.index?.array; if (!idx) return;
+  const par = Array.from({ length: P.count }, (_, i) => i), find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+  for (let t = 0; t < idx.length; t += 3) { par[find(idx[t])] = find(idx[t + 1]); par[find(idx[t + 1])] = find(idx[t + 2]); }
+  const ws = o.getWorldScale(new THREE.Vector3()).toArray().map(k => k * FT || 1);                // the packed positions are in the mesh's own units; here in metres
+  const box = new Map(), ax = ['getX', 'getY', 'getZ'], st = ['setX', 'setY', 'setZ'];
+  for (let i = 0; i < P.count; i++) { const r = find(i), b = box.get(r) || box.set(r, [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]).get(r); for (let k = 0; k < 3; k++) { const v = P[ax[k]](i) * ws[k]; b[2 * k] = Math.min(b[2 * k], v); b[2 * k + 1] = Math.max(b[2 * k + 1], v); } }
+  // where two panels meet, their end faces stand back to back inside the wall, and seen edge-on they still draw a dotted line
+  // through it: each is cut back to the part its neighbour does not cover
+  const ends = new Map();
+  for (let t = 0; t < idx.length; t += 3) { const r = find(idx[t]); if (ends.has(r)) continue; const b = box.get(r), k = b[1] - b[0] < 1e-3 ? 0 : b[5] - b[4] < 1e-3 ? 2 : -1; if (k < 0) continue; const h = 2 - k; if (b[2 * h + 1] - b[2 * h] > 0.3 || b[3] - b[2] < 0.05) continue;
+    const V = [0, 1, 2].map(q => [0, 1, 2].map(j => P[ax[j]](idx[t + q]) * ws[j])), e = V[1].map((v, j) => v - V[0][j]), f = V[2].map((v, j) => v - V[0][j]); ends.set(r, { b, k, h, s: Math.sign(e[(k + 1) % 3] * f[(k + 2) % 3] - e[(k + 2) % 3] * f[(k + 1) % 3]), y: [b[2], b[3]] }); }
+  const E = [...ends.values()];
+  for (const A of E) for (const B of E) if (A.k === B.k && A.s === -B.s && Math.abs(A.b[2 * A.k] - B.b[2 * A.k]) < 0.0008 && B.b[2 * A.h] < A.b[2 * A.h] + 0.006 && B.b[2 * A.h + 1] > A.b[2 * A.h + 1] - 0.006) {
+    if (B.b[2] <= A.y[0] + 0.004 && B.b[3] > A.y[0]) A.y[0] = Math.min(A.y[1], B.b[3]); if (B.b[3] >= A.y[1] - 0.004 && B.b[2] < A.y[1]) A.y[1] = Math.max(A.y[0], B.b[2]); }
+  for (let i = 0; i < P.count; i++) { const A = ends.get(find(i)); if (A && (A.y[0] > A.b[2] || A.y[1] < A.b[3])) P.setY(i, (P.getY(i) * ws[1] - A.b[2] < (A.b[3] - A.b[2]) / 2 ? A.y[0] : A.y[1]) / ws[1]); }
+  for (let i = 0; i < P.count; i++) { const b = box.get(find(i)), flat = [0, 1, 2].filter(k => b[2 * k + 1] - b[2 * k] < 1e-3); if (flat.length !== 1 || flat[0] === 1) continue;
+    const k = flat[0] === 0 ? 2 : 0; if (b[2 * k + 1] - b[2 * k] < 0.02) continue; const v = P[ax[k]](i) * ws[k];
+    if (v - b[2 * k] < 1e-4) P[st[k]](i, (v - 0.002) / ws[k]); else if (b[2 * k + 1] - v < 1e-4) P[st[k]](i, (v + 0.002) / ws[k]); }
+  g.setAttribute('position', P); g.userData.lapped = true;
+}
+
 function paintTone(c, hex) {
   c.set(hex); const t = Math.min(1, Math.max(0, (lum(c) - 0.45) / (ALABASTER_L - 0.45)));
   return c.multiplyScalar(0.6 + 0.4 * t);
@@ -1451,18 +1500,30 @@ function raisedWall(x0, x1, z0, z1, top, spouts, waterY, clip) {
   g.add(new THREE.Mesh(toWorld(cap, x0 - 0.085, 0), capM));
   g.children.forEach(m => { m.castShadow = m.receiveShadow = true; });
   // water from each scupper: a soft arc into the pool
-  const jetM = new THREE.MeshStandardMaterial({ color: '#e9f6ff', transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false, clippingPlanes: [clip] });
-  const brass = new THREE.MeshStandardMaterial({ color: '#8f7038', metalness: 0.85, roughness: 0.48, envMapIntensity: 1.2, clippingPlanes: [clip] });
+  const streak = (() => { const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const c = cv.getContext('2d'); let q = 5; const r = () => (q = q * 16807 % 2147483647) / 2147483647;   // the sheet's fine falling lines, breaking up toward the pool
+    c.fillStyle = '#8d8d8d'; c.fillRect(0, 0, 256, 128); for (let i = 0; i < 260; i++) { const x = r() * 256, y = r() * 90, v = r() < 0.55 ? 255 : 60, w = 0.6 + r() * 2.2; c.strokeStyle = `rgba(${v},${v},${v},${0.12 + r() * 0.3})`; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.bezierCurveTo(x + r() * 4 - 2, y + 20, x + r() * 6 - 3, y + 50, x + r() * 8 - 4, 128); c.stroke(); }
+    const t = new THREE.CanvasTexture(cv); return t; })();
+  const jetM = new THREE.MeshStandardMaterial({ color: '#f4f9fb', alphaMap: streak, transparent: true, opacity: 0.95, roughness: 0.08, envMapIntensity: 1.5, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: [clip] });
+  const brass = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, metalness: 0.55, roughness: 0.38, envMapIntensity: 1.25, side: THREE.DoubleSide, clippingPlanes: [clip] });
+  const tone = (q, k) => { q = q.index ? q.toNonIndexed() : q; const n = q.attributes.position.count, c = new THREE.Color('#b9714f').multiplyScalar(k), a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], 3 * i); q.setAttribute('color', new THREE.BufferAttribute(a, 3)); return q; };
   const jets = [], cans = [], splash = [];
-  for (const s of spouts) {                              // aged-brass 2 in cannon scuppers: square flange, barrel, rolled lip
-    const xf = x1 + 0.005, y = s.y, z = s.z;
-    const fl = new THREE.BoxGeometry(0.05, 0.36, 0.36); fl.translate(xf + 0.025, y, z); cans.push(fl);
-    const fl2 = new THREE.BoxGeometry(0.03, 0.28, 0.28); fl2.translate(xf + 0.065, y, z); cans.push(fl2);
-    const bar = new THREE.CylinderGeometry(0.09, 0.1, 0.55, 24, 1, true); bar.rotateZ(-Math.PI / 2 - 0.08); bar.translate(xf + 0.35, y + 0.012, z); cans.push(bar);
-    const lip = new THREE.TorusGeometry(0.093, 0.022, 8, 24); lip.rotateY(Math.PI / 2); lip.translate(xf + 0.62, y - 0.01, z); cans.push(lip);
-    const p0 = new THREE.Vector3(xf + 0.62, y - 0.02, z), p2 = new THREE.Vector3(xf + 2.5, waterY, z), p1 = new THREE.Vector3(xf + 1.45, y + 0.3, z);
-    jets.push(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(p0, p1, p2), 24, 0.055, 10, false));
-    const ring = new THREE.RingGeometry(0.12, 0.42, 28); ring.rotateX(-Math.PI / 2); ring.translate(xf + 2.5, waterY + 0.02, z); splash.push(ring);
+  // owner, 24 Dec 2026 (photo): brushed copper box scuppers - an open trough between two cheeks whose front corner is a quarter
+  // round, a sloping back plate with a bright folded edge, and one wide smooth sheet of water off the lip
+  const SW2 = 0.5, SH = 0.52, SD = 0.62, tk = 0.018;                                // half width, height, reach, thickness of the plate
+  for (const s of spouts) {
+    const xf = x1 + 0.004, y = s.y - 0.12, z = s.z, bx = (a, b, c, d, e, f, k = 1) => { const q = new THREE.BoxGeometry(b - a, d - c, f - e); q.translate((a + b) / 2, (c + d) / 2, (e + f) / 2); cans.push(tone(q, k)); };
+    const cheek = new THREE.Shape(); cheek.moveTo(0, 0); cheek.lineTo(SD, 0); cheek.lineTo(SD, 0.06); cheek.absellipse(SD - 0.44, 0.06, 0.44, SH - 0.06, 0, Math.PI / 2, false); cheek.lineTo(0, SH); cheek.closePath();
+    for (const d of [-1, 1]) { const c = new THREE.ExtrudeGeometry(cheek, { depth: tk, bevelEnabled: false, curveSegments: 18 }); c.translate(xf, y, z + d * SW2 - tk / 2); cans.push(tone(c, 1)); }
+    bx(xf, xf + SD, y, y + tk, z - SW2, z + SW2, 0.8);                                                                   // the trough's floor and lip
+    { const q = new THREE.BoxGeometry(tk, SH * 1.03, 2 * SW2); q.rotateZ(-0.3); q.translate(xf + 0.09, y + SH / 2 + 0.01, z); cans.push(tone(q, 1.08)); }     // the back plate, leaning to the wall
+    bx(xf, xf + 0.05, y + SH - 0.012, y + SH + 0.012, z - SW2 - tk / 2, z + SW2 + tk / 2, 1.9);                           // its bright top edge
+    bx(xf - 0.01, xf + 0.012, y - 0.03, y + SH + 0.03, z - SW2 - 0.05, z + SW2 + 0.05, 0.9);                              // the flange on the stone
+    const P = [], I = [], U = 26, V = 30, H0 = y + tk + 0.02, fall = H0 - waterY, reach = 0.95;                           // the sheet: over the floor, off the lip, falling clear
+    for (let j = 0; j <= V; j++) { const t = j / V, on = Math.min(1, t / 0.16), q = Math.max(0, (t - 0.16) / 0.84), px = xf + 0.14 + (SD - 0.12) * on + reach * q, py = H0 + 0.02 * (1 - on) - fall * q * q;
+      for (let i = 0; i <= U; i++) { const u = i / U * 2 - 1, half = (SW2 - 0.03) * (1 - 0.1 * q); P.push(px + 0.018 * q * Math.sin(u * 19 + 2 * s.z) + 0.01 * q * Math.sin(u * 43), py + 0.006 * Math.sin(u * 27 + t * 9), z + u * half);
+        if (i < U && j < V) { const k = j * (U + 1) + i; I.push(k, k + 1, k + U + 1, k + 1, k + U + 2, k + U + 1); } } }
+    const sheet = new THREE.BufferGeometry(); sheet.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); sheet.setIndex(I); { const q = new Float32Array((U + 1) * (V + 1) * 2); for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) q.set([i / U, 1 - j / V], 2 * (j * (U + 1) + i)); sheet.setAttribute('uv', new THREE.BufferAttribute(q, 2)); } sheet.computeVertexNormals(); jets.push(sheet);
+    const foam = new THREE.PlaneGeometry(0.34, 2 * SW2 * 1.05, 1, 1); foam.rotateX(-Math.PI / 2); foam.translate(xf + 0.14 + SD - 0.12 + reach + 0.05, waterY + 0.02, z); splash.push(foam);
   }
   if (cans.length) {
     const m = new THREE.Mesh(mergeGeometries(cans.map(q => q.index ? q.toNonIndexed() : q)), brass); m.castShadow = true; g.add(m);
@@ -1967,13 +2028,21 @@ function frontLandscape(clip, site = {}) {
   const concrete = (k, dim = 1) => () => { const f = (0.93 + 0.05 * Math.sin(k * 7.13 + 1.1)) * dim; return [0.87 * f, 0.86 * f, 0.83 * f]; };
   // owner, 24 Dec 2026 (presentation p.4): a brick porch, herringbone inside a soldier course, and the walk accented in the
   // same brick: a soldier course down each side and a band across at every joint
-  const PT = 0.062, WB = 8 / 36, LB = 8 / 12; let nb = 0;          // the porch's top; a brick with its joint, across and along
+  const PT = 0.062, WB = 8 / 36, LB = 8 / 12, WW = 1.12; let nb = 0;          // the porch's top; a brick with its joint, across and along
   const layBrick = (C, y, f = 1) => { const t = f * (0.78 + 0.1 * ((nb * 0.618) % 1)), uv = porchBrick(nb++), V = C.map(([x, z]) => [x, y, z]);
     for (const q of [[0, 1, 2], [0, 2, 3]]) { const s = V[q[0]], m = (v, k) => uv[V.indexOf(v)]; tri(B.brick, V[q[0]], V[q[1]], V[q[2]], UP, [t, t, t], v => m(v)); } };
   const soldiers = (x0, z0, dx, dz, L, ix, iz) => { const n = Math.round(L / WB), w = L / n; for (let k = 0; k < n; k++) { const a = [x0 + dx * k * w, z0 + dz * k * w], b = [a[0] + dx * w, a[1] + dz * w];   // laid with their heads to the edge
     layBrick([b, a, [a[0] + ix * LB, a[1] + iz * LB], [b[0] + ix * LB, b[1] + iz * LB]], PT); } };
+  // owner, 24 Dec 2026 (photo of the finished pad): the floor of the recess stands a brick above the landing - pairs of whitewashed
+  // bricks in basket weave, a header course down each wall and at the door, and a front row with its heads to the step
+  { const X0 = 16.9, X1 = 22.84, Z0 = -5.8, Z1 = 0.2, PE = 0.27, M = (X1 - X0) / 10, R = 8, N = (Z1 - Z0 - 2 * M) / R, k = z => WW * (z < 0 ? 0.82 + 0.18 * Math.max(0, 1 + z / 5.8) : 1), run = (a, b, c, d) => layBrick([[a, d], [a, c], [b, c], [b, d]], PE, k((c + d) / 2)), up = (a, b, c, d) => layBrick([[a, c], [b, c], [b, d], [a, d]], PE, k((c + d) / 2));
+    const F = 22, w = (X1 - X0) / F; for (let i = 0; i < F; i++) { up(X0 + i * w, X0 + (i + 1) * w, Z1 - M, Z1); up(X0 + i * w, X0 + (i + 1) * w, Z0, Z0 + M); }
+    for (let j = 0; j < R; j++) { const za = Z0 + M + j * N, zm = za + N / 2, zb = za + N;
+      for (let i = 0; i < 10; i++) { const xa = X0 + i * M, xm = xa + M / 2, xb = xa + M; if (i === 0 || i === 9 || (i + j) & 1) { run(xa, xb, za, zm); run(xa, xb, zm, zb); } else { up(xa, xm, za, zb); up(xm, xb, za, zb); } } }
+    for (let i = 0; i < F; i++) { const p = X0 + i * w, q = p + w, uv = porchBrick(i + 3), V = [[p, PT - 0.01, Z1], [q, PT - 0.01, Z1], [q, PE, Z1], [p, PE, Z1]], ue = uv[0][0] + 0.06, U = [[uv[0][0], uv[0][1]], [uv[0][0], uv[1][1]], [ue, uv[1][1]], [ue, uv[0][1]]], t = 0.8 * WW;
+      for (const r of [[0, 1, 2], [0, 2, 3]]) tri(B.brick, V[r[0]], V[r[1]], V[r[2]], [0, 0, 1], [t, t, t], v => U[V.indexOf(v)]); } }
   { const X0 = 17.02, X1 = 22.85, Z1 = 3.0, uvB = v => [v[0] * PORCH_UV, -v[2] * PORCH_UV], shadeIn = v => { const f = v[2] < 0 ? 0.8 + 0.2 * Math.max(0, 1 + v[2] / 5.8) : 1; return [f * 0.83, f * 0.83, f * 0.83]; };
-    fill(B.brick, [[16.9, -5.8], [22.84, -5.8], [22.84, 0.26], [X1 - LB, 0.26], [X1 - LB, Z1 - LB], [X0 + LB, Z1 - LB], [X0 + LB, 0.26], [16.9, 0.26]], PT, 2, shadeIn, uvB);
+    fill(B.brick, [[16.9, 0.0], [22.84, 0.0], [22.84, 0.26], [X1 - LB, 0.26], [X1 - LB, Z1 - LB], [X0 + LB, Z1 - LB], [X0 + LB, 0.26], [16.9, 0.26]], PT, 2, shadeIn, uvB);
     soldiers(X0, Z1, 1, 0, X1 - X0, 0, -1); soldiers(X0, 0.26, 0, 1, Z1 - LB - 0.26, 1, 0); soldiers(X1, 0.26, 0, 1, Z1 - LB - 0.26, -1, 0);
     const edge = (a, b, o) => { const n = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / WB); for (let k = 0; k < n; k++) { const P = t => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], p = P(k / n), q = P((k + 1) / n), uv = porchBrick(k + 3), lo = uv[0], hi = uv[1], ue = lo[0] + 0.05;
       const V = [[p[0], YB, p[1]], [q[0], YB, q[1]], [q[0], PT, q[1]], [p[0], PT, p[1]]], U = [[lo[0], lo[1]], [lo[0], hi[1]], [ue, hi[1]], [ue, lo[1]]]; for (const t of [[0, 1, 2], [0, 2, 3]]) tri(B.brick, V[t[0]], V[t[1]], V[t[2]], o, [0.72, 0.72, 0.72], v => U[V.indexOf(v)]); } };

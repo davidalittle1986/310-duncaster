@@ -54,15 +54,17 @@ for (const t of tiles) {
 }
 const place = {};
 for (let p = 0; p < pages.length; p++) {
-  const comps = [];
+  const only = process.argv[2] === 'lightmaps' && process.argv[3]?.split(',');         // node tools/build_assets.mjs lightmaps A.jpg,B.jpg: just the pages those sit on
+  const comps = [], skip = only && !pages[p].some(t => only.includes(t.f));
   for (const t of pages[p]) {
     const pad = Math.max(2, t.s / 128);                     // gutter, edge pixels copied out, so filtering never reads a neighbour
     const inner = t.s - 2 * pad;
     const img = await sharp(path.join(SRC, 'lightmaps', t.f)).resize(inner, inner, { fit: 'fill', kernel: 'lanczos3' })
       .extend({ top: pad, bottom: pad, left: pad, right: pad, extendWith: 'copy' }).png().toBuffer();
-    comps.push({ input: img, left: t.x, top: t.y });
+    if (!skip) comps.push({ input: img, left: t.x, top: t.y });
     place[t.f] = { page: p, o: [(t.x + pad) / PAGE, (t.y + pad) / PAGE], s: inner / PAGE };
   }
+  if (skip) continue;
   const page = await sharp({ create: { width: PAGE, height: PAGE, channels: 3, background: '#808080' } }).composite(comps).png().toBuffer();
   wrote(path.join(OUT, `lm/p${p}.ktx2`), await ktx(page, 200));
   wrote(path.join(OUT, `lm/p${p}_lo.ktx2`), await ktx(await sharp(page).resize(LO, LO, { kernel: 'lanczos3' }).png().toBuffer(), 255));
@@ -71,6 +73,8 @@ for (let p = 0; p < pages.length; p++) {
 const lmOut = { scale: lmj.scale, pages: pages.length, maps: {} };
 for (const [obj, f] of Object.entries(lmj.maps)) lmOut.maps[obj] = place[f];
 fs.writeFileSync(path.join(OUT, 'lm.json'), JSON.stringify(lmOut));
+
+if (process.argv[2] === 'lightmaps') process.exit(0);
 
 // ─── 2. the model ───
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;

@@ -1,6 +1,6 @@
 // Reeded glass in the kitchen's upper doors (owner, 24 Dec 2026, from their photo of the glass): clear glass pressed into
 // upright half-round reeds, 1/2 in apart. Each reed is a little lens: it squeezes a slice of what stands behind it, soft and
-// streaked, between a bright edge and a fine dark line. The cupboard behind - a shelf, white dishes, glasses - is painted,
+// streaked, between a bright edge and a fine dark line. The empty cupboard behind is painted,
 // blurred and passed through the reeds once; the reeds' own relief then catches the room's reflections live.
 import * as THREE from 'three';
 
@@ -14,19 +14,8 @@ function pictures() {
     const a = document.createElement('canvas'); a.width = a.height = CELL; const c = a.getContext('2d');
     const bg = c.createLinearGradient(0, 0, 0, CELL); bg.addColorStop(0, '#5b5b5b'); bg.addColorStop(0.3, '#7d7d7c'); bg.addColorStop(1, '#8c8b89');
     c.fillStyle = bg; c.fillRect(0, 0, CELL, CELL);
-    const shelf = CELL * 0.52;
-    for (const base of [shelf, CELL * 0.98]) {
-      let x = 25 + r() * 40;
-      while (x < CELL - 80) {
-        const k = r(), w = 80 + r() * 70;
-        c.fillStyle = 'rgba(50,46,42,0.35)'; c.fillRect(x - 8, base - 26, w + 22, 26);                         // its shade on the shelf
-        if (k < 0.45) { const h = 50 + r() * 65; c.fillStyle = '#d2d1ce'; c.fillRect(x, base - h, w, h); c.fillStyle = '#aaa9a6'; for (let y = base - h + 10; y < base; y += 12) c.fillRect(x, y, w, 3); }   // a stack of plates
-        else if (k < 0.75) { const h = 90 + r() * 60; c.fillStyle = '#cbcac7'; c.beginPath(); c.moveTo(x, base - h); c.lineTo(x + w, base - h); c.quadraticCurveTo(x + w, base, x + w * 0.65, base); c.lineTo(x + w * 0.35, base); c.quadraticCurveTo(x, base, x, base - h); c.fill(); }   // a bowl or jug
-        else { c.fillStyle = 'rgba(232,238,240,0.6)'; for (let i = 0; i < 2; i++) c.fillRect(x + i * w * 0.55, base - 120, w * 0.42, 120); }   // glasses
-        x += w + 25 + r() * 55;
-      }
-      c.fillStyle = '#b3b1ac'; c.fillRect(0, base, CELL, 13); c.fillStyle = 'rgba(40,36,32,0.4)'; c.fillRect(0, base + 13, CELL, 16);
-    }
+    // nothing stands in the cupboards (owner, 24 Dec 2026): just the painted back, shaded at the sides
+    const sd = c.createLinearGradient(0, 0, CELL, 0); sd.addColorStop(0, 'rgba(40,38,34,0.3)'); sd.addColorStop(0.18, 'rgba(40,38,34,0)'); sd.addColorStop(0.82, 'rgba(40,38,34,0)'); sd.addColorStop(1, 'rgba(40,38,34,0.3)'); c.fillStyle = sd; c.fillRect(0, 0, CELL, CELL);
     // blur by scaling down and back (canvas filters are not on every phone)
     const b = document.createElement('canvas'); b.width = b.height = 40; const bc = b.getContext('2d'); bc.imageSmoothingQuality = 'high'; bc.drawImage(a, 0, 0, 40, 40);
     c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(b, 0, 0, CELL, CELL);

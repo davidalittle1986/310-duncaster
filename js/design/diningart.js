@@ -1,5 +1,5 @@
-// owner, 24 Dec 2026: their own landscape in its reeded bronze and blue frame, on the dining room's front wall between the
-// window and the adjoining wall. 3 ft wide x 4 ft high over the frame, its middle 6 ft off the floor. The picture is the
+// owner, 24 Dec 2026: their own landscape in its reeded bronze and blue frame, on the dining room's wall nearest the house's
+// entrance (it hung on the front wall until the clover painting took that place). 3 ft wide x 4 ft high over the frame, its middle 6 ft off the floor. The picture is the
 // owner's photo squared up; the frame's steps, the blue liner and the white fillet are modelled, each strip carrying its
 // own part of the photo.
 import * as THREE from 'three';
@@ -12,7 +12,7 @@ const R = [[0, 0.004, 2, 2, 2, 2], [0, 0.135, 2, 2, 2, 2], [0.05, 0.142, 17, 16,
   [0.222, 0.112, 74, 87, 86, 93], [0.234, 0.078, 78, 92, 92, 100], [0.268, 0.066, 92, 114, 109, 121], [0.27, 0.05, 93, 116, 111, 123], [0.448, 0.05, 153, 196, 184, 208], [0.476, 0.064, 165, 211, 189, 218],
   [0.484, 0.072, 168, 214, 192, 220], [0.518, 0.07, 178, 231, 205, 236], [0.522, 0.054, 181, 236, 208, 240]];
 
-export function buildDiningArt(clip, tex, { x = 28.46, y = 6, z = -2.206 } = {}) {
+export function buildDiningArt(clip, tex, { x = 23.726, y = 6, z = -6.22 } = {}) {
   const pos = [], uv = [], ix = [], at = r => { const [d, , l, t, rt, b] = r; return [[d, d, l, t], [W - d, d, 1200 - rt, t], [W - d, H - d, 1200 - rt, 1600 - b], [d, H - d, l, 1600 - b]]; };
   // seen from the room (looking to +z) left is +x
   const put = (c, off) => { pos.push(W / 2 - c[0], H / 2 - c[1], -off); uv.push(c[2] / 1200, 1 - c[3] / 1600); return pos.length / 3 - 1; };
@@ -30,6 +30,22 @@ export function buildDiningArt(clip, tex, { x = 28.46, y = 6, z = -2.206 } = {})
   const sg = new THREE.PlaneGeometry(W * 96 / 69, H * 128 / 100); sg.rotateY(Math.PI);
   const sh = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ name: 'DiningLandscapeShadow', map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, clippingPlanes: [clip] }));
   sh.position.set(0, -0.07, -0.006);
-  const out = new THREE.Group(); out.name = 'DiningLandscape'; out.add(sh, art); out.position.set(x * FT, y * FT, z * FT); out.scale.setScalar(FT); out.userData.veranda = true; out.userData.ownDraw = true;
+  const out = new THREE.Group(); out.name = 'DiningLandscape'; out.add(sh, art); out.position.set(x * FT, y * FT, z * FT); out.rotation.y = -Math.PI / 2; out.scale.setScalar(FT); out.userData.veranda = true; out.userData.ownDraw = true;
   return out;
+}
+
+// owner, 24 Dec 2026: the clover painting, 5 ft wide x 4 ft high, on the front wall between the window and the adjoining wall, its
+// middle 6 ft up like the landscape's: an unframed canvas on 1 1/2 in stretchers, the picture carried round the edges
+export function buildCloverArt(clip, tex, { x = 28.46, y = 6, z = -2.206 } = {}) {
+  const w = 5, h = 4, d = 0.125, r = 0.018, pos = [], uv = [], ix = [], ring = [[0, 0, 0.03], [0, d - r, 0.004], [r * 0.3, d - r * 0.3, 0.002], [r, d, 0]];
+  const put = (px, py, off, k) => { pos.push(w / 2 - px, h / 2 - py, -off); uv.push(k + (1 - 2 * k) * px / w, 1 - k - (1 - 2 * k) * py / h); return pos.length / 3 - 1; };
+  const at = ([i, o, k], s) => put([i, w - i, w - i, i][s], [i, i, h - i, h - i][s], o, 0.004 + k);
+  for (let q = 0; q < ring.length - 1; q++) for (let s = 0; s < 4; s++) { const n = (s + 1) % 4, a = at(ring[q], s), b = at(ring[q], n), c = at(ring[q + 1], n), e = at(ring[q + 1], s); ix.push(a, c, b, a, e, c); }
+  { const L = ring[3], a = at(L, 0), b = at(L, 1), c = at(L, 2), e = at(L, 3); ix.push(a, c, b, a, e, c); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
+  const art = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ name: 'DiningClover', map: tex, color: new THREE.Color(1.3, 1.29, 1.27), roughness: 0.7, metalness: 0, clippingPlanes: [clip] })); art.name = 'DiningClover'; art.receiveShadow = true;
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 104; const c = cv.getContext('2d'); c.filter = 'blur(4px)'; c.fillStyle = 'rgba(38,36,34,0.55)'; c.fillRect(10, 10, 108, 84);
+  const sg = new THREE.PlaneGeometry(w * 128 / 106, h * 104 / 82); sg.rotateY(Math.PI);
+  const sh = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ name: 'DiningCloverShadow', map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, clippingPlanes: [clip] })); sh.position.set(0, -0.06, -0.006);
+  const out = new THREE.Group(); out.name = 'DiningClover'; out.add(sh, art); out.position.set(x * FT, y * FT, z * FT); out.scale.setScalar(FT); out.userData.veranda = true; out.userData.ownDraw = true; return out;
 }

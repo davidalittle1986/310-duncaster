@@ -60,6 +60,7 @@ export function createFurnisher({ renderer, clip, redraw }) {
         gg.setAttribute('position', toFloat(s.attributes.position));
         if (s.attributes.normal) gg.setAttribute('normal', toFloat(s.attributes.normal));
         gg.setAttribute('uv', s.attributes.uv ? toFloat(s.attributes.uv) : new THREE.BufferAttribute(new Float32Array(s.attributes.position.count * 2), 2));
+        gg.setAttribute('color', m0.vertexColors && s.attributes.color ? toFloat(s.attributes.color) : new THREE.BufferAttribute(new Float32Array(s.attributes.position.count * 3).fill(1), 3));
         if (s.index) gg.setIndex(Array.from(s.index.array));
         gg.applyMatrix4(o.matrixWorld); if (o.matrixWorld.determinant() < 0) flipWinding(gg);
         if (!gg.attributes.normal) gg.computeVertexNormals();
@@ -67,7 +68,6 @@ export function createFurnisher({ renderer, clip, redraw }) {
         return gg;
       });
       const geo = mergeGeometries(geos, false); geos.forEach(x => x.dispose());
-      geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3).fill(1), 3));
       const m = m0.clone(); m.clippingPlanes = [clip]; m.vertexColors = true;
       const mesh = new THREE.Mesh(geo, m); mesh.renderOrder = list[0].renderOrder; out.add(mesh);
     }
@@ -129,7 +129,7 @@ export function createFurnisher({ renderer, clip, redraw }) {
           const ao = sum ? vis / sum : 1;
           const low = 0.82 + 0.18 * Math.min(1, P.y / 0.6);     // a little darker right by the floor
           const v = Math.min(1, (0.28 + 0.78 * Math.pow(ao, 1.25)) * low);
-          col.setXYZ(i, v, v, v);
+          col.setXYZ(i, v * col.getX(i), v * col.getY(i), v * col.getZ(i));     // over the part's own tint, where it has one
         }
         col.needsUpdate = true;
       }

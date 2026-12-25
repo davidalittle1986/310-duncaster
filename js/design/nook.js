@@ -4,6 +4,7 @@
 // cushion, linen pillows and two draped cream throws. Built in world feet. Flat-coloured parts carry their colour per
 // vertex and share one draw with the painted built pieces, the pictures included.
 import * as THREE from 'three';
+import { sheenFabric, photoTex } from './shapes/common.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // the shelf wall (built in shelfwall.js; owner, 23 Dec 2026): board tops, board thickness, the clear height above each,
@@ -180,7 +181,7 @@ export function buildNookDecor(clip, marks = []) {
   row = 0; for (const a of [A0, A1, A2]) { jute(a + 0.78); jute(a + 2.2); }
 
   // ─── the window seat: piped cushion, pillows against the walls, two throws ───
-  const S = NOOK.seatS, E = NOOK.seatE, Y = NOOK.SEAT, FAB = '#56554e', LIN = '#d9d2c3', CREAM = '#e6dcc8';
+  const S = NOOK.seatS, E = NOOK.seatE, Y = NOOK.SEAT, LIN = '#d9d2c3', CREAM = '#e6dcc8';
   // a soft block: rounded super-ellipsoid, sx/sy/sz half-sizes, e the squareness (smaller = boxier)
   const soft = (sx, sy, sz, ex = 0.25, ey = 0.6, seg = 28) => {
     const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.6)), P = g.attributes.position;
@@ -188,12 +189,18 @@ export function buildNookDecor(clip, marks = []) {
     for (let i = 0; i < P.count; i++) P.setXYZ(i, f(P.getX(i), ex) * sx, f(P.getY(i), ey) * sy, f(P.getZ(i), ex) * sz);
     g.computeVertexNormals(); return g;
   };
-  const cushion = (x0, x1, z0, z1) => { const g = col(soft((x1 - x0) / 2, 0.13, (z1 - z0) / 2, 0.12, 0.45, 48), FAB); g.translate((x0 + x1) / 2, Y + 0.13, (z0 + z1) / 2); flat.push(g); };
+  // owner, 24 Dec 2026: the bench seat in the blue floral linen (the dining chairs' cloth), the print running on round the corner at
+  // one scale and piped in a darker slate
+  const seats = [], cushion = (x0, x1, z0, z1) => { const g = soft((x1 - x0) / 2, 0.13, (z1 - z0) / 2, 0.12, 0.45, 48).toNonIndexed(); g.translate((x0 + x1) / 2, Y + 0.13, (z0 + z1) / 2); g.computeVertexNormals();
+    const P = g.attributes.position, uv = new Float32Array(P.count * 2), T = 2.4, top = Y + 0.19;                     // the cloth folds down over each edge
+    const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2; for (let i = 0; i < P.count; i += 3) { let cx = 0, cz = 0, cy = 0; for (let k = 0; k < 3; k++) { cx += P.getX(i + k) / 3; cy += P.getY(i + k) / 3; cz += P.getZ(i + k) / 3; }
+      const ex = (x1 - x0) / 2 - Math.abs(cx - mx), ez = (z1 - z0) / 2 - Math.abs(cz - mz); for (let k = i; k < i + 3; k++) { const d = Math.max(0, top - P.getY(k)); let u = P.getX(k), v = -P.getZ(k); if (cy < top) { if (ex < ez) u += Math.sign(cx - mx) * d; else v -= Math.sign(cz - mz) * d; } uv[2 * k] = u / T; uv[2 * k + 1] = v / T; } }
+    g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); seats.push(g); };
   cushion(S.x0 + 0.02, E.x0 - 0.015, S.z0 - 0.02, S.z1 + 0.01);           // the south run butts the east one, which turns the corner
   cushion(E.x0 - 0.02, E.x1 - 0.03, E.z0 + 0.02, S.z1 + 0.01);
   const pipe = (a, b) => { const A = new THREE.Vector3(...a), Bv = new THREE.Vector3(...b), g = new THREE.CylinderGeometry(0.018, 0.018, A.distanceTo(Bv), 8);
     g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), Bv.clone().sub(A).normalize())));
-    g.translate((A.x + Bv.x) / 2, (A.y + Bv.y) / 2, (A.z + Bv.z) / 2); flat.push(col(g, '#4a4943')); };
+    g.translate((A.x + Bv.x) / 2, (A.y + Bv.y) / 2, (A.z + Bv.z) / 2); flat.push(col(g, '#3f5563')); };
   pipe([S.x0 + 0.05, Y + 0.25, S.z0 - 0.01], [E.x0 - 0.05, Y + 0.25, S.z0 - 0.01]);
   pipe([E.x0 - 0.01, Y + 0.25, E.z0 + 0.06], [E.x0 - 0.01, Y + 0.25, S.z1 - 0.04]);
   // pillows: upright, leaning back a little against the wall behind
@@ -232,6 +239,8 @@ export function buildNookDecor(clip, marks = []) {
   const g = new THREE.Group(); g.name = 'NookDecor';
   const merge = list => mergeGeometries(list.map(q => { q = q.index ? q.toNonIndexed() : q; if (!q.attributes.normal) q.computeVertexNormals(); return q; }));
   const fm = new THREE.MeshStandardMaterial({ roughness: 0.62, vertexColors: true, ...cp });   // shares the painted pieces' draw
+  { const cl = sheenFabric(photoTex('data/design/seat_print.jpg'), new THREE.Color(0.6, 0.645, 0.7), 0.6, 'data/design/seat_print_n.jpg'); cl.sheen = 0.25; cl.sheenColor.set('#9fb0b8'); cl.clippingPlanes = [clip];
+    const q = new THREE.Mesh(mergeGeometries(seats), cl); q.name = 'NookSeat'; q.castShadow = q.receiveShadow = true; g.add(q); }
   const fl = new THREE.Mesh(merge(flat), fm); fl.castShadow = fl.receiveShadow = true; g.add(fl);
   const bg = merge(brass.map(q => { q = q.index ? q.toNonIndexed() : q; q.deleteAttribute('uv'); return q; }));
   bg.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(bg.attributes.position.count * 2), 2));

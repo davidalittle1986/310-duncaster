@@ -1,6 +1,6 @@
 // Wall sconces from the designer's presentation (Katie Hilburn Homes, Final Full Home Presentation V5), owner 13 Dec 2026:
 // "skip the ceiling-mounted lights, but all the wall sconces". Built in world feet, lit live, shades glowing warm.
-//   living room   tall cone-shade brass sconces on the panel stiles at 5'-8" (p.33); double brass cones in the arched niches (p.32)
+//   living room   tall cone-shade brass sconces on the panel stiles at 5'-8" (p.33); a pair of brass cones on splayed arms in the arched niches (p.32)
 //   dining        brass picture lights over the built-in bays (p.17)
 //   game room     woven scalloped task sconces at the desk (p.36)
 //   bath 2        reeded glass sconces flanking the mirror (p.38)
@@ -13,6 +13,8 @@ const FIXTURES = [
   // [kind, x, y, z, facing]: (x, y, z) is the wall point behind the backplate; facing is the way it looks into the room
   ['cone', 6.15, 5.67, -18.52, '-z'], ['cone', 13.15, 5.67, -18.52, '-z'],
   ['niche', 1.32, 8.55, -36.32, '+x'], ['niche', 1.32, 8.55, -22.16, '+x'],
+  // the kitchen window's pair, on the towers' inner sides (owner, 24 Dec 2026; elevation sheet 9: 6'-0" up, 9 in off the wall)
+  ['kitchen', 24.395, 6.0, -41.99, '+x'], ['kitchen', 30.545, 6.0, -41.99, '-x'],
   // all three shelf bays; owner, 23 Dec 2026: on the spacer rail between the shelves and the top doors (shelfwall.js)
   ['picture', 46.888, 8.80, -19.208, '-x'], ['picture', 46.888, 8.80, -16.045, '-x'], ['picture', 46.888, 8.80, -12.882, '-x'],
   // owner, 14 Dec 2026 (nook rendering): shaded brass arm sconces over the window seat, one each side of the corner
@@ -60,12 +62,28 @@ export function buildSconces(clip) {
       g.add(cyl(0.16, 0.22, 0.62, linen, 0, 1.12, 0.3, 28, true));
       washAt(g, 1.0, 1.7);
     },
-    niche(g) {                                                    // two brass cones back to back, throwing light up and down
-      g.add(cyl(0.06, 0.06, 0.32, brass, 0, 0, 0.03, 16));
-      g.add(rod([0, 0, 0.03], [0, 0, 0.26], 0.025, brass));
-      const up = cyl(0.17, 0.06, 0.38, brass, 0, 0.2, 0.26, 24, true), dn = cyl(0.06, 0.17, 0.38, brass, 0, -0.2, 0.26, 24, true);
-      g.add(up, dn, cyl(0.15, 0.15, 0.01, bulb, 0, 0.37, 0.26), cyl(0.15, 0.15, 0.01, bulb, 0, -0.37, 0.26));
-      washAt(g, 0, 2.0);
+    kitchen(g) {                                                  // round plate, a short arm turned up, a small linen drum taper
+      const lat = (P, seg = 24) => new THREE.Mesh(new THREE.LatheGeometry(P.map(p => new THREE.Vector2(...p)), seg), brass);
+      g.add(lat([[0.21, 0], [0.205, 0.024], [0.19, 0.034], [0.07, 0.04], [0.05, 0.05], [0, 0.05]], 32).rotateX(Math.PI / 2));
+      const arm = new THREE.CatmullRomCurve3([[0, 0, 0.04], [0, 0, 0.2], [0, 0.005, 0.28], [0, 0.04, 0.325], [0, 0.1, 0.33], [0, 0.26, 0.33]].map(p => new THREE.Vector3(...p)));
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(arm, 28, 0.02, 10), brass));
+      const cup = lat([[0.02, 0], [0.042, 0.02], [0.046, 0.05], [0.03, 0.06], [0.03, 0.2], [0, 0.2]]); cup.position.set(0, 0.24, 0.33); g.add(cup);
+      g.add(cyl(0.165, 0.245, 0.56, linen, 0, 0.62, 0.33, 32, true)); washAt(g, 0.55, 1.4);
+    },
+    niche(g) {                                                    // elevation sheet 6 and presentation p.32: a round rose, two short arms splayed up and
+      const lat = (P, seg = 28) => new THREE.Mesh(new THREE.LatheGeometry(P.map(p => new THREE.Vector2(...p)), seg), brass);   // out to swivels, a long brass cone hung from each
+      g.add(lat([[0.21, 0], [0.21, 0.02], [0.19, 0.035], [0.1, 0.045], [0.085, 0.09], [0.055, 0.12], [0, 0.125]], 36).rotateX(Math.PI / 2));
+      for (const s of [-1, 1]) {
+        const J = [s * 0.43, 0.24, 0.36], tilt = s * 0.24;
+        g.add(rod([s * 0.03, 0.01, 0.09], J, 0.021, brass)); const b = new THREE.Mesh(new THREE.SphereGeometry(0.043, 16, 12), brass); b.position.set(...J); g.add(b);
+        const h = new THREE.Group(); h.position.set(...J); h.rotation.set(-0.12, 0, tilt); g.add(h);                          // the head swings out from the wall and away from its twin
+        h.add(lat([[0.265, -0.86], [0.27, -0.855], [0.085, -0.1], [0.075, -0.07], [0.05, -0.05], [0.046, 0.03], [0.02, 0.05], [0, 0.052]], 40));
+        h.add(new THREE.Mesh(new THREE.LatheGeometry([[0.262, -0.858], [0.078, -0.12], [0, -0.115]].map(p => new THREE.Vector2(...p)), 40), linen), cyl(0.07, 0.05, 0.12, bulb, 0, -0.5, 0, 14));
+        const c = new THREE.CatmullRomCurve3([[s * 0.03, 0.06, 0.1], [s * 0.1, 0.26, 0.2], [s * 0.28, 0.42, 0.33], [s * 0.41, 0.4, 0.37], [s * 0.43, 0.29, 0.36]].map(p => new THREE.Vector3(...p)));
+        const cord = new THREE.Mesh(new THREE.TubeGeometry(c, 22, 0.0095, 6), iron); cord.geometry = cord.geometry.toNonIndexed();   // its black cord
+        cord.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(cord.geometry.attributes.position.count * 3).fill(0.012), 3)); g.add(cord);
+        const w = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 2.0), wash); w.position.set(s * 0.62, -1.15, 0.012); g.add(w);
+      }
     },
     picture(g) {                                                  // a long half-round brass hood on two arms
       g.add(box(0.5, 0.14, 0.04, brass, 0, 0, 0.02));

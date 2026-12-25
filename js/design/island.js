@@ -17,6 +17,7 @@ import { roundRect, basin, mainFaucet, roFaucet, soapDispenser, airGap } from '.
 
 // owner, 14 Dec 2026: 52 in clear between the island's stone and the range wall's base cabinets (front at x 31.187),
 // so the whole island moves toward the seating side - footprint and offset in island_dims.js (shared with the 2D plan)
+import { BRASS, NICKEL, polished, lilianKnob, lilianPull } from './hardware.js';
 import { ISLAND_DX, OH, TX1, TZ0, TZ1, X0, X1, ZS, ZN, TOP, TX0, WX0, WL, ISLAND_ZS_PLAN } from './island_dims.js';
 export { ISLAND_DX, ISLAND_ZS_PLAN };
 const RANGE_Z = -28.90;   // the 60 in range's centre line (ground.json: plan y 26.40-31.40)
@@ -65,15 +66,9 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
       c.translate(u0 + sw + p * (i + 0.5), (v0 + v1) / 2, -0.04); F.put(c, parts.reed);
     }
   };
-  const knob = (F, u, v) => {
-    const k = new THREE.SphereGeometry(0.045, 14, 10); k.scale(1, 1, 0.75); k.translate(u, v, 0.075); F.put(k, parts.brass);
-    const s = new THREE.CylinderGeometry(0.018, 0.03, 0.05, 10); s.rotateX(Math.PI / 2); s.translate(u, v, 0.025); F.put(s, parts.brass);
-    const r = new THREE.CylinderGeometry(0.05, 0.05, 0.008, 16); r.rotateX(Math.PI / 2); r.translate(u, v, 0.004); F.put(r, parts.brass);
-  };
-  const pull = (F, u, v, len = 0.5) => {                    // a bar pull on two posts
-    const b = new THREE.CylinderGeometry(0.016, 0.016, len, 10); b.rotateZ(Math.PI / 2); b.translate(u, v, 0.075); F.put(b, parts.brass);
-    for (const d of [-1, 1]) { const p = new THREE.CylinderGeometry(0.016, 0.022, 0.075, 8); p.rotateX(Math.PI / 2); p.translate(u + d * (len / 2 - 0.05), v, 0.037); F.put(p, parts.brass); }
-  };
+  // the Lilian knob and pulls, as on the perimeter (owner, 24 Dec 2026)
+  const knob = (F, u, v) => { for (const q of lilianKnob()) { q.translate(u, v, 0); F.put(q, parts.brass); } };
+  const pull = (F, u, v, len = 0.5) => { for (const q of lilianPull(len)) { q.translate(u, v, 0); F.put(q, parts.brass); } };
 
   // the face frame: a glazed back field with oak stiles and rails between the openings; returns the opening spans
   const frame = (F, cuts, { corner = 0.2 } = {}) => {
@@ -215,7 +210,7 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
   const oakDarkM = new THREE.MeshStandardMaterial({ map: oakTex, color: '#b8a189', roughness: 0.55, metalness: 0, envMapIntensity: 0.6, ...cp });
   const reedM = new THREE.MeshStandardMaterial({ map: oakTex, color: '#cbb69c', roughness: 0.58, metalness: 0, envMapIntensity: 0.6, ...cp });
   const glazeM = new THREE.MeshStandardMaterial({ color: '#4a3a2b', roughness: 0.8, metalness: 0, ...cp });
-  const brassM = new THREE.MeshStandardMaterial({ color: '#a9864a', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4, ...cp });   // shares a draw with the sink fittings
+  const brassM = polished(BRASS, clip);
   const add = (list, m, uv = true) => {
     if (!list.length) return;
     const geo = mergeGeometries(list.map(q => { q.deleteAttribute('uv'); if (q.index) q = q.toNonIndexed(); if (!q.attributes.normal) q.computeVertexNormals(); return q; }));
@@ -229,7 +224,7 @@ export function buildIsland(clip, { oakMap, stoneMap } = {}) {
     const m = new THREE.Mesh(geo, st); m.castShadow = m.receiveShadow = true; g.add(m);
   }
   add(parts.sink, new THREE.MeshStandardMaterial({ color: '#f2f0eb', roughness: 0.4, metalness: 0, side: THREE.DoubleSide, ...cp }), false);
-  add(parts.nickel, new THREE.MeshStandardMaterial({ color: '#d8d3c8', metalness: 0.85, roughness: 0.32, envMapIntensity: 1.4, ...cp }), false);
+  add(parts.nickel, polished(NICKEL, clip), false);
   return g;
 }
 

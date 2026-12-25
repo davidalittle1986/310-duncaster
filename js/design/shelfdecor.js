@@ -16,13 +16,17 @@ const XBACK = 1.36, XFRONT = 2.46;
 let rnd = 1;
 const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
 
-export function buildShelfDecor(clip) {
+export function buildShelfDecor(clip) { return decor(clip, null); }
+// owner, 24 Dec 2026: the same vessels, books and branches on the console by the stair; part of the table, so it goes where the
+// table goes (js/design/shapes/lipton.js). w: the table's width; top, shelf: the heights they stand on
+export const buildConsoleDecor = (w, top, shelf) => decor(null, { w, top, shelf });
+function decor(clip, table) {
   rnd = 7;
-  const cp = { clippingPlanes: [clip] };
+  const cp = clip ? { clippingPlanes: [clip] } : {};
   const T = canvasTextures();
   const M = {
     stone: new THREE.MeshStandardMaterial({ map: T.stone, bumpMap: T.stoneBump, bumpScale: 1.4, roughness: 0.96, ...cp }),
-    white: new THREE.MeshStandardMaterial({ map: T.glaze, bumpMap: T.glazeBump, bumpScale: 0.5, roughness: 0.78, ...cp }),
+    white: new THREE.MeshStandardMaterial({ map: T.glaze, bumpMap: T.glazeBump, bumpScale: 0.15, roughness: 0.78, ...cp }),
     black: new THREE.MeshStandardMaterial({ map: T.black, bumpMap: T.stoneBump, bumpScale: 0.8, roughness: 0.88, ...cp }),
     wood: new THREE.MeshStandardMaterial({ map: T.wood, roughness: 0.7, ...cp }),
     brass: new THREE.MeshStandardMaterial({ color: '#b08d57', metalness: 0.9, roughness: 0.32, envMapIntensity: 1.5, ...cp }),
@@ -40,7 +44,7 @@ export function buildShelfDecor(clip) {
 
   // place helpers: (u, d) = along the shelf from the niche centre (+u to the viewer's right) and depth from the back
   let N = null, Y = 0;
-  const at = (g, u, d, y = 0, rot = 0) => { g.rotateY(rot); g.rotateY(Math.PI / 2); g.translate(XBACK + d, Y + y, N.zc - u); return g; };
+  const at = (g, u, d, y = 0, rot = 0) => { g.rotateY(rot); if (table) { g.translate(u, Y + y, d); return g; } g.rotateY(Math.PI / 2); g.translate(XBACK + d, Y + y, N.zc - u); return g; };
   const shadowUnder = (u, d, r, sx = 1) => { const g = new THREE.PlaneGeometry(r * 2.4 * sx, r * 2.4); g.rotateX(-Math.PI / 2);
     put(at(g, u, d, 0.004), M.shadow); };
   const lathe = (pts, seg = 48) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
@@ -127,6 +131,23 @@ export function buildShelfDecor(clip) {
     put(at(mergeGeometries(tw), u, d), M.twig); put(at(mergeGeometries(seeds), u, d), M.twig);
   };
 
+  if (table) {
+    Y = table.top;                                              // from the left: a tall white vase of dried branches, a low stack with a small bowl, a stone jug, a wood vessel
+    const e = table.w / 2;
+    vessel(whiteVase, -e + 0.42, -0.02, M.white); driedBranches(-e + 0.42, -0.02, 0.6);
+    stack(-e + 1.28, 0.02, [[0.78, 0.075, 0.6, '#e9e4d8'], [0.7, 0.06, 0.56, '#d8cdb8', 0.05], [0.64, 0.05, 0.5, '#f1eee6', -0.04]]);
+    Y += 0.185; vessel(curve([[0.001, 0], [0.07, 0.006], [0.12, 0.05], [0.14, 0.1]]).concat([[0.125, 0.095]]), -e + 1.28, 0.02, M.black); Y = table.top;
+    vessel(jugProfile, e - 1.02, -0.05, M.stone, 0.5); handle(e - 1.02, -0.05, 0.36, 0.64, 0.2, M.stone, 0.5 + Math.PI);
+    vessel(woodVessel, e - 0.45, 0.08, M.wood);
+    { const beads = []; for (let k = 0; k < 30; k++) { const a = k / 30 * Math.PI * 2, q = new THREE.SphereGeometry(0.03, 10, 8); q.translate(Math.cos(a) * 0.19 + (k % 3) * 0.01, 0.03 + (k % 6 === 0 ? 0.03 : 0), Math.sin(a) * 0.11); beads.push(q); }
+      const q = mergeGeometries(beads); tint(q, '#ece6da'); put(at(q, 0.12, 0.2), M.paper); }
+    Y = table.shelf;                                            // the shelf below: a jute basket, a grey pot, books lying flat
+    { const b = lathe(curve([[0.001, 0], [0.33, 0.01], [0.42, 0.14], [0.44, 0.34], [0.41, 0.46]]), 56), uv = b.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 12, uv.getY(i) * 4); b.scale(1.15, 1, 0.92); put(at(b, -e + 0.95, 0), M.jute);
+      const rim = new THREE.TorusGeometry(0.41, 0.028, 8, 56); rim.rotateX(Math.PI / 2); rim.scale(1.15, 1, 0.92); rim.translate(0, 0.46, 0); put(at(rim, -e + 0.95, 0), M.jute); shadowUnder(-e + 0.95, 0, 0.42); }
+    vessel(greyPot, 0.45, 0, M.stone, 1.1);
+    stack(e - 0.85, 0, [[0.86, 0.09, 0.66, '#ded5c3'], [0.8, 0.07, 0.62, '#efebe2', 0.05], [0.72, 0.06, 0.55, '#cdbb9c', -0.05]]);
+  } else living();
+  function living() {
   // ─────────────────────────────── left niche ───────────────────────────────
   N = NICHES.left;
   Y = LEVELS[3];                                              // top: footed bowl with greenery, stone jug + tall vase
@@ -191,6 +212,7 @@ export function buildShelfDecor(clip) {
     }
     shadowUnder(1.25, 0.6, 0.42, 1.6); }
 
+  }
   const g = new THREE.Group(); g.name = 'ShelfDecor';
   for (const [m, geos] of parts) {
     const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.castShadow = m !== M.shadow && m !== M.leaf; mesh.receiveShadow = true;

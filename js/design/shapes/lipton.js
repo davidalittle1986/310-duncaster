@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { IN, woodUV, canvasTex } from './common.js';
+import { buildConsoleDecor } from '../shelfdecor.js';
 
 // Lipton 2-drawer console table (Good Bones Furniture), 54" W x 33" H x 14" D, modelled from the maker's photos
 // (owner, 13 Dec 2026): a wood top over a shallow apron with two bookmatched cerejeira drawer fronts and round brass
@@ -136,6 +137,7 @@ function lipton(p) {
 
   const g = new THREE.Group();
   for (const [m, geos] of parts) { const mesh = new THREE.Mesh(mergeGeometries(geos), m); mesh.castShadow = mesh.receiveShadow = true; g.add(mesh); }
+  g.add(buildConsoleDecor(W, H, shelfTop));                // owner, 24 Dec 2026: dressed like the living room's shelves
   return g;
 }
 

@@ -72,7 +72,18 @@ def porch():
       if rng.random() < 0.5: c = c.transpose(Image.FLIP_TOP_BOTTOM)
       im = F(c.resize((int(size[0] + 2 * p), int(size[1] + 2 * p)), Image.LANCZOS)) * (1 + rng.normal(0, 0.035))
       paste(dst, w, im, int(round(i * m)) - p, int(round(j * m)) - p, 5)
-  save(dst / w, 'porch_brick.jpg', 84)
+  save(whitewash(dst / w), 'porch_brick.jpg', 84)
+
+
+def whitewash(a):
+  """owner, 24 Dec 2026 (photo of the finished pad): the porch brick is whitewashed, its red showing through only in patches"""
+  from PIL import ImageFilter
+  a = np.clip(np.asarray(a, np.float64), 0, 255); soft = lambda q, r: np.asarray(Image.fromarray(np.uint8(np.clip(q, 0, 255))).filter(ImageFilter.GaussianBlur(r)), np.float64)
+  L = a[..., 0] * .3 + a[..., 1] * .59 + a[..., 2] * .11; det = (L - soft(L, 14))[..., None]
+  brick = soft(np.clip((np.abs(a - L[..., None]).max(2) - 10) / 18, 0, 1) * 255, 4)[..., None] / 255
+  r = np.random.default_rng(3); n = np.asarray(Image.fromarray(np.uint8(r.random((72, 72)) * 255)).resize((a.shape[1], a.shape[0]), Image.BICUBIC), np.float64) / 255
+  wash = np.clip(.78 + .5 * (n - .5), .45, .93)[..., None]
+  return (a * (1 - wash) + (np.array([246, 241, 235.]) + det * .8) * wash) * brick + (np.array([184, 177, 167.]) + det * .5) * (1 - brick)
 
 
 def details():
