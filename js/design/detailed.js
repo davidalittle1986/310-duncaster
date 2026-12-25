@@ -695,13 +695,13 @@ export async function loadDetailed({ clip, renderer, plan, onProgress, redraw })
             if (hi('y') < 2.95 && !(hi('x') > 26.3 && lo('x') < 28.6 && lo('z') < -40.8 && lo('y') > 2.15)) keep.push(idx[t], idx[t + 1], idx[t + 2]); }
           const ng = new THREE.BufferGeometry(); for (const [n2, at] of Object.entries(gm.attributes)) ng.setAttribute(n2, at); ng.setIndex(keep); o.geometry = ng; } } });
     out.forEach(o => o.removeFromParent());
-    // the paint is set so that a door front reads on screen as Benjamin Moore's own swatch (#bab5a7), past the tone mapping; the hood, warm white plaster
-    const paint = new THREE.Color().setRGB(0.445, 0.406, 0.287), plaster = new THREE.Color().setRGB(1.65, 1.45, 1.04);
+    // the paint is set so that a door front reads on screen as Benjamin Moore's own swatch (#bab5a7), past the tone mapping; the hood wears it too (owner, 24 Dec 2026)
+    const paint = new THREE.Color().setRGB(0.445, 0.406, 0.287);
     // the veranda roof's edge ran through the wall and showed as a tan band over the kitchen window: it stops in the wall
     root.traverse(o => { if (!o.isMesh || !/^Veranda_Roof/.test(o.name)) return; const P = toFloat(o.geometry.attributes.position), inv = o.matrixWorld.clone().invert(); let n = 0;
       for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (v.z < -43.3 || v.z > -42.2) continue; v.z = -43.3; v.applyMatrix4(inv); P.setXYZ(i, v.x, v.y, v.z); n++; }
       if (n) { o.geometry = o.geometry.clone(); o.geometry.setAttribute('position', P); } });
-    const kw = buildKitchenWalls(clip, { paint, plaster, stoneMap: tajTex() }); kw.scale.setScalar(FT); kw.userData.veranda = true; root.add(kw);
+    const kw = buildKitchenWalls(clip, { paint, stoneMap: tajTex() }); kw.scale.setScalar(FT); kw.userData.veranda = true; root.add(kw);
     const rg = new THREE.Group(); rg.add(buildReededGlass(clip, GLASS)); rg.scale.setScalar(FT); rg.userData.veranda = rg.userData.ownDraw = true; root.add(rg); }
   // owner, 24 Dec 2026: the range is the 60 in - out go the 48 in one and the fillers either side of it (js/design/range.js)
   { const out = []; root.traverse(o => { if (/^(Wolf_Range|Range_Fillers)/.test(o.name)) out.push(o); }); out.forEach(o => o.removeFromParent());

@@ -1,6 +1,6 @@
 // The kitchen's two cabinet walls, built to the designer's elevations (Final Interior Elevations, sheets 8 and 9; owner,
 // 24 Dec 2026): the painted cabinets in BM 1536 Northern Cliffs with beaded shaker fronts, the cove crown swept along each
-// wall as one moulding, mitred at every corner, the plaster hood with its reeded band, Lilian hardware and cremone bolts in
+// wall as one moulding, mitred at every corner, the painted hood with its reeded band, Lilian hardware and cremone bolts in
 // polished brass, polished nickel faucet and pot filler, and one sheet of Taj Mahal over and down the front of the sink.
 // The oak bases under the window stay the model's. World feet; returns a group (the caller scales it).
 import * as THREE from 'three';
@@ -18,7 +18,7 @@ const SW = { B: -42.598, F: -41.24, x: [21.48, 24.39, 30.55, 33.45] };
 export const KITCHEN_LIGHTS = { x0: SW.x[1], x1: SW.x[2], z: SW.B + 9 * IN };
 export const GLASS = [];                                          // the glazed doors' openings, for reedglass.js
 
-export function buildKitchenWalls(clip, { paint, plaster, stoneMap }) {
+export function buildKitchenWalls(clip, { paint, stoneMap }) {
   const g = new THREE.Group(); g.name = 'KitchenWalls'; GLASS.length = 0;
   const C = casework(), S = casework(), H = casework(), brass = fittings(), nickel = fittings();
   // ---- shared: a face frame with openings, plain where nothing sits; f the face, s the way it looks -----------------
@@ -63,19 +63,24 @@ export function buildKitchenWalls(clip, { paint, plaster, stoneMap }) {
     frame(C, TWR, -1, 0.34, 2.93, a, b, dr.map(d => [...d, ...o])); toe(C, TWR, -1, a, b);
     for (const [z, n] of [[a, -1], [b, 1]]) C.patch([TWR, 0, z], [W - TWR, 0, 0], [0, 2.93, 0], [0, 0, n]);
   }
-  // the plaster hood: plumb, then a cove out to the reeded band (sheet 8's section)
+  // the hood, painted like the cabinets (owner, 24 Dec 2026): plumb, then a cove out to the reeded band (sheet 8's section)
   { const [a, b] = [Z[2], Z[3]], y0 = 5.45, yb = 6.167, yc = 6.833, P = [[HOOD, HI + 0.02], [HOOD, yc]], A = 62.7 * Math.PI / 180;
     for (let i = 1; i <= 12; i++) { const t = A * i / 12; P.push([HOOD - (HOOD - LIP) * (1 - Math.cos(t)) / (1 - Math.cos(A)), yc - (yc - yb) * Math.sin(t) / Math.sin(A)]); }
+    // one paint all over, so the form is drawn by shade: a soft shadow under the crown, the cove dark where it turns out and light at
+    // its lip, the returns in shade, and a fine line down each front edge and under the cove
+    const side = () => 0.87, soft = (x, y) => y >= yc ? 1 - 0.12 * Math.max(0, 1 - (HI - y) / 0.6) - 0.1 * Math.max(0, 1 - (y - yc) / 0.7) : 0.9 + 0.17 * ((yc - y) / (yc - yb)) ** 1.5;
+    for (const z of [a, b - 0.014]) H.patch([HOOD - 0.002, yc, z], [0, HI - yc, 0], [0, 0, 0.014], [-1, 0, 0], 1, 1, () => 0.76);
+    H.patch([LIP - 0.002, yb - 0.012, a], [0, 0.012, 0], [0, 0, b - a], [-1, 0, 0], 1, 1, () => 0.7);
     for (let i = 0; i < P.length - 1; i++) { const [p, q] = [P[i], P[i + 1]], n = [-(p[1] - q[1]), p[0] - q[0], 0];
-      H.patch([q[0], q[1], a], [p[0] - q[0], p[1] - q[1], 0], [0, 0, b - a], n);
-      for (const [z, s] of [[a, -1], [b, 1]]) { H.patch([p[0], q[1], z], [W - p[0], 0, 0], [0, p[1] - q[1], 0], [0, 0, s]); if (p[0] - q[0] > 1e-5) H.patch([q[0], q[1], z], [p[0] - q[0], 0, 0], [0, (p[1] - q[1]) / 2, 0], [0, 0, s]); } }
-    for (const [z, s] of [[a, -1], [b, 1]]) H.patch([LIP, y0, z], [W - LIP, 0, 0], [0, yb - y0, 0], [0, 0, s]);
+      H.patch([q[0], q[1], a], [p[0] - q[0], p[1] - q[1], 0], [0, 0, b - a], n, 6, 1, soft);
+      for (const [z, s] of [[a, -1], [b, 1]]) { H.patch([p[0], q[1], z], [W - p[0], 0, 0], [0, p[1] - q[1], 0], [0, 0, s], 1, 1, side); if (p[0] - q[0] > 1e-5) H.patch([q[0], q[1], z], [p[0] - q[0], 0, 0], [0, (p[1] - q[1]) / 2, 0], [0, 0, s], 1, 1, side); } }
+    for (const [z, s] of [[a, -1], [b, 1]]) H.patch([LIP, y0, z], [W - LIP, 0, 0], [0, yb - y0, 0], [0, 0, s], 1, 1, side);
     const n = 37, w = (b - a) / n, r = w * 0.44, m = 0.05, X = LIP + 0.03;
-    H.patch([X, y0 + m, a], [0, yb - y0 - 2 * m, 0], [0, 0, b - a], [-1, 0, 0], 1, 1, () => 0.7);
+    H.patch([X, y0 + m, a], [0, yb - y0 - 2 * m, 0], [0, 0, b - a], [-1, 0, 0], 1, 1, () => 0.55);
     for (const y of [y0, yb - m]) { H.patch([LIP, y, a], [0, m, 0], [0, 0, b - a], [-1, 0, 0]); H.patch([LIP, y === y0 ? y + m : y, a], [0.03, 0, 0], [0, 0, b - a], [0, y === y0 ? 1 : -1, 0]); }
     for (let i = 0; i < n; i++) { const c = a + w * (i + 0.5), K = 6;   // half-round reeds, lighter where they turn to the room
       for (let k = 0; k < K; k++) { const t0 = Math.PI * k / K, t1 = Math.PI * (k + 1) / K, p = [X - 0.034 * Math.sin(t0), c - r * Math.cos(t0)], q = [X - 0.034 * Math.sin(t1), c - r * Math.cos(t1)], tm = (t0 + t1) / 2;
-        H.patch([p[0], y0 + m, p[1]], [0, yb - y0 - 2 * m, 0], [q[0] - p[0], 0, q[1] - p[1]], [-Math.sin(tm), 0, -Math.cos(tm)], 1, 1, () => 0.74 + 0.3 * Math.sin(tm) - 0.06 * Math.cos(tm)); } }
+        H.patch([p[0], y0 + m, p[1]], [0, yb - y0 - 2 * m, 0], [q[0] - p[0], 0, q[1] - p[1]], [-Math.sin(tm), 0, -Math.cos(tm)], 1, 1, () => 0.62 + 0.42 * Math.sin(tm) - 0.06 * Math.cos(tm)); } }
     H.patch([LIP, y0, a], [W - LIP, 0, 0], [0, 0, b - a], [0, -1, 0]);
     H.patch([LIP + 0.3, y0 - 0.004, a + 0.5], [1.35, 0, 0], [0, 0, b - a - 1], [0, -1, 0], 1, 1, () => 0.28);   // the liner
   }
@@ -121,7 +126,7 @@ export function buildKitchenWalls(clip, { paint, plaster, stoneMap }) {
 
   g.add(stoneTop(clip, stoneMap));
   const sm = S.mesh(paint, clip, 'KitchenTowers'); sm.geometry.rotateY(-Math.PI / 2);
-  g.add(C.mesh(paint, clip, 'KitchenPaint'), sm, H.mesh(plaster, clip, 'KitchenHood'), brass.mesh(polished(BRASS, clip)), nickel.mesh(polished(NICKEL, clip)));
+  g.add(C.mesh(paint, clip, 'KitchenPaint'), sm, H.mesh(paint, clip, 'KitchenHood'), brass.mesh(polished(BRASS, clip)), nickel.mesh(polished(NICKEL, clip)));
   return g;
 }
 
